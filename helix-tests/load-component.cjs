@@ -1,10 +1,3 @@
-const fs = require('node:fs');
-const path = require('node:path');
-const Module = require('node:module');
-const root = path.resolve(__dirname, '..');
-const source = path.join(root,'apps/frontend/src/components/launches/scheduler-start.tsx');
-const ts = require('typescript');
-const moduleUnderTest = new Module(source, module);
-moduleUnderTest.paths = module.paths;
-moduleUnderTest._compile(ts.transpileModule(fs.readFileSync(source,'utf8'), {compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,source);
-module.exports = moduleUnderTest.exports.SchedulerStart;
+module.exports = require('./load-typescript.cjs')(
+  'apps/frontend/src/components/launches/scheduler-start.tsx'
+).SchedulerStart;

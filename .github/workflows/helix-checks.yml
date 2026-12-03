@@ -21,5 +21,16 @@ jobs:
           node-version: 22.23.4
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
-      - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs
+      - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs helix-tests/calendar-time.cjs
       - run: pnpm run build
+      - name: Check the production sign-in screen
+        env:
+          FRONTEND_URL: http://127.0.0.1:4200
+          NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:3000
+        run: |
+          pnpm --dir apps/frontend exec next start -H 127.0.0.1 -p 4200 > "$RUNNER_TEMP/helix-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/helix-web.log"' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 --max-time 45 \
+            "$FRONTEND_URL/auth/login" --output "$RUNNER_TEMP/sign-in.html"
+          node -e 'const html=require("node:fs").readFileSync(process.argv[1],"utf8"); for(const type of ["email","password"]) if(!html.includes("type=\""+type+"\"")) throw Error("Missing sign-in field "+type)' "$RUNNER_TEMP/sign-in.html"
