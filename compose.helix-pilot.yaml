@@ -1,0 +1,58 @@
+# Requires Docker Compose 2.24.4+ for !override.
+services:
+  postiz:
+    container_name: helix-pilot-app
+    image: helix-content-scheduler:private-pilot
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports: !override
+      - "127.0.0.1:4007:5000"
+    environment:
+      MAIN_URL: ${HELIX_PILOT_URL:?set the access-controlled HTTPS pilot origin}
+      FRONTEND_URL: ${HELIX_PILOT_URL:?set the access-controlled HTTPS pilot origin}
+      NEXT_PUBLIC_BACKEND_URL: ${HELIX_PILOT_URL:?set the pilot origin}/api
+      JWT_SECRET: ${HELIX_JWT_SECRET:?use a fresh random secret}
+      DATABASE_URL: postgresql://postiz-user:${HELIX_DB_PASSWORD:?use a fresh hex password}@postiz-postgres:5432/postiz-db-local
+      DISABLE_REGISTRATION: ${HELIX_DISABLE_REGISTRATION:-true}
+      LINKEDIN_CLIENT_ID: ${HELIX_LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${HELIX_LINKEDIN_CLIENT_SECRET:-}
+      MASTODON_URL: ${HELIX_MASTODON_URL:-https://mastodon.social}
+      MASTODON_CLIENT_ID: ${HELIX_MASTODON_CLIENT_ID:-}
+      MASTODON_CLIENT_SECRET: ${HELIX_MASTODON_CLIENT_SECRET:-}
+  postiz-postgres:
+    container_name: helix-pilot-postgres
+    environment:
+      POSTGRES_PASSWORD: ${HELIX_DB_PASSWORD:?use a fresh hex password}
+  postiz-redis:
+    container_name: helix-pilot-redis
+  spotlight:
+    container_name: helix-pilot-spotlight
+    ports: !override []
+  temporal:
+    container_name: helix-pilot-temporal
+    ports: !override []
+    environment:
+      POSTGRES_PWD: ${HELIX_TEMPORAL_PASSWORD:?use a separate fresh password}
+  temporal-postgresql:
+    container_name: helix-pilot-temporal-postgres
+    environment:
+      POSTGRES_PASSWORD: ${HELIX_TEMPORAL_PASSWORD:?use a separate fresh password}
+    volumes: !override
+      - temporal-data:/var/lib/postgresql/data
+  temporal-admin-tools:
+    container_name: helix-pilot-temporal-admin
+  temporal-ui:
+    container_name: helix-pilot-temporal-ui
+    ports: !override []
+  temporal-elasticsearch:
+    container_name: helix-pilot-temporal-search
+    volumes: !override
+      - temporal-search:/usr/share/elasticsearch/data
+volumes:
+  temporal-data:
+  temporal-search:
+networks:
+  temporal-network:
+    name: helixpilot-temporal

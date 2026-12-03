@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; media-src blob:">
+<title>HELIX · Private scheduling walkthrough</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ed;color:#232723;font:16px/1.5 system-ui,sans-serif}.shell{max-width:1040px;margin:auto;padding:20px clamp(18px,5vw,56px)}header{border-bottom:1px solid #d8d5cc}header .shell,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{letter-spacing:.16em;font-size:20px}.quiet,small{color:#5b5e56}main{display:grid;grid-template-columns:1fr 2fr;gap:32px}aside{padding-top:20px}h1{font-size:clamp(32px,4vw,54px);line-height:1.04;letter-spacing:-.055em;margin:10px 0 20px}h2{font-size:26px;line-height:1.1;letter-spacing:-.035em}section{background:white;border:1px solid #d9d6ce;border-radius:22px;padding:clamp(16px,3vw,32px);margin:12px 0}article{padding:12px 0;border-top:1px solid #dadbd4;display:flex;justify-content:space-between;align-items:center;gap:8px}button{border:0;border-radius:12px;background:#244338;color:white;font:inherit;font-weight:600;padding:11px 15px;cursor:pointer}button:disabled{background:#dedfd8;color:#555950;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b15e39;outline-offset:3px}.secondary{background:#eeeae3;color:#232723}label{display:block;margin:14px 0}textarea,input:not([type=checkbox]){display:block;width:100%;padding:10px;border:1px solid #a8aca3;border-radius:9px;font:inherit;margin:5px 0}output{display:block}footer{font-size:13px;color:#565b53}details{margin:16px 0}summary{cursor:pointer}#preview>*{max-height:115px;max-width:100%;border-radius:9px}fieldset{border:0;padding:0}fieldset label{display:inline-block;margin-right:15px}[hidden]{display:none!important}.hint{font-size:14px;color:#5b5e56}ol{padding-left:22px}li{margin:.6em 0}li[aria-current]{font-weight:700;color:#844530}@media(max-width:680px){main{grid-template-columns:1fr;gap:0}aside{padding:0}aside ol{display:none}aside p{margin:6px 0}h1{margin:4px 0 10px}.shell{padding:14px 16px}h2{margin-top:4px}.brand{font-size:17px}header small{font-size:11px}}
+</style>
+<header><div class="shell"><b class="brand">HELIX</b><small>Content Scheduler · Private walkthrough</small></div></header>
+<main class="shell"><aside><h1>One post,<br>two channels.</h1><p class="quiet">Practise with sample accounts. Your file stays in this tab. Nothing is sent.</p><ol id="steps"><li>Connect channels</li><li>Upload once</li><li>Schedule both</li><li>Check the calendar</li><li>Read replies</li></ol></aside>
+<div><section id="connect"><h2>Connect your channels</h2><p>In the scheduler, open <b>Add Channel</b>, select the platform and authorise the intended account. Repeat for the second account.</p><div id="accounts"></div><button id="next" disabled>Continue to upload</button></section>
+<section id="upload" hidden><h2>Upload your finished content</h2><p>In <b>Create Post</b>, choose the accounts, add your media once and write the caption. Check each channel’s version before scheduling.</p><label>Photo or video<input id="asset" type="file" accept="image/*,video/*"></label><div id="preview"></div><label>Caption<textarea id="caption" rows="2"></textarea></label><button id="review" disabled>Review schedule</button></section>
+<section id="schedule" hidden><h2>Schedule to both channels</h2><div id="summary"></div><label>Local date and time<input id="when" type="datetime-local" required></label><p class="hint" id="zone"></p><button id="queue">Schedule both in walkthrough</button><p role="alert" id="error"></p></section>
+<section id="calendar" hidden><h2>Your scheduled post</h2><p id="receipt"></p><div id="results"></div><p class="hint">In a connected pilot, check each channel’s delivery result after the scheduled time. Advance the rehearsal clock to see the two simulated deliveries.</p><button id="deliver">Advance to scheduled time</button><button id="read" hidden>Open sample inbox</button></section>
+<section id="inbox" hidden><h2>Unified inbox</h2><p>Sample incoming activity · HELIX studio</p><div id="messages"></div><p class="hint">Story replies appear on their own conversation thread. Post comments retain their channel and post context.</p><button onclick="location.reload()">Start again</button></section>
+</div></main><footer class="shell">Illustrated guide to the scheduler workflow · No platform credentials required</footer>
+<script>
+const $=id=>document.getElementById(id);
+const channels=['Instagram','Facebook Page'];
+const connected=new Set();
+const stages=['connect','upload','schedule','calendar','inbox'];
+function step(index){
+  stages.forEach((id,i)=>$(id).hidden=i!==index);
+  Array.from($('steps').children).forEach((item,i)=>i===index?item.setAttribute('aria-current','step'):item.removeAttribute('aria-current'));
+  const heading=$(stages[index]).querySelector('h2');heading.tabIndex=-1;heading.focus();
+}
+function row(label,detail){const el=document.createElement('article'),name=document.createElement('strong');name.textContent=label;el.append(name,detail);return el}
+for(const name of channels){
+  const button=document.createElement('button');button.textContent='Connect sample';button.setAttribute('aria-label','Connect sample '+name);
+  button.onclick=()=>{connected.add(name);button.disabled=true;button.textContent='Connected';$('next').disabled=connected.size!==channels.length};
+  $('accounts').append(row(name,button));
+}
+$('next').onclick=()=>step(1);
+let mediaUrl;
+function validate(){$('review').disabled=!$('asset').files.length||!$('caption').value.trim()}
+$('asset').onchange=()=>{
+  if(mediaUrl)URL.revokeObjectURL(mediaUrl);$('preview').replaceChildren();const file=$('asset').files[0];
+  if(file){mediaUrl=URL.createObjectURL(file);const media=document.createElement(file.type.startsWith('video/')?'video':'img');media.src=mediaUrl;if(media.tagName==='VIDEO')media.controls=true;else media.alt='Selected upload';$('preview').append(media)}
+  validate();
+};
+$('caption').oninput=validate;
+$('review').onclick=()=>{ $('summary').textContent=$('asset').files[0].name+' · '+channels.join(' + ');$('zone').textContent='Time zone: '+Intl.DateTimeFormat().resolvedOptions().timeZone;step(2)};
+$('queue').onclick=()=>{
+  const when=new Date($('when').value);
+  if(!Number.isFinite(when.getTime())||when<=new Date()){ $('error').textContent='Choose a time in the future.';return }
+  $('receipt').textContent=$('caption').value+' · '+when.toLocaleString();
+  for(const channel of channels)$('results').append(row(channel,document.createTextNode('Scheduled · rehearsal')));
+  step(3);
+};
+$('deliver').onclick=()=>{
+  $('results').replaceChildren();
+  for(const channel of channels)$('results').append(row(channel,document.createTextNode('1 simulated delivery · '+new Date($('when').value).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))));
+  $('deliver').hidden=true;$('read').hidden=false;
+};
+$('read').onclick=()=>step(4);
+for(const [source,reply] of [['Instagram · Post comment','Can we book a studio visit?'],['Facebook Page · Post comment','Is the studio open on Friday?'],['Instagram · Separate story reply','Love the lighting in this story.']]){
+  $('messages').append(row(source,document.createTextNode(reply)));
+}
+step(0);
+</script></html>

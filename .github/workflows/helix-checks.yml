@@ -1,0 +1,45 @@
+name: HELIX scheduler checks
+on:
+  push:
+    branches: [helix/calendar-onboarding]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: helix-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs helix-tests/calendar-time.cjs
+      - run: pnpm run build
+      - name: Check the production sign-in screen
+        env:
+          FRONTEND_URL: http://127.0.0.1:4200
+          NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:3000
+        run: |
+          pnpm --dir apps/frontend exec next start -H 127.0.0.1 -p 4200 > "$RUNNER_TEMP/helix-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/helix-web.log"' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 --max-time 45 \
+            "$FRONTEND_URL/auth/login" --output "$RUNNER_TEMP/sign-in.html"
+          node -e 'const html=require("node:fs").readFileSync(process.argv[1],"utf8"); for(const type of ["email","password"]) if(!html.includes("type=\""+type+"\"")) throw Error("Missing sign-in field "+type)' "$RUNNER_TEMP/sign-in.html"
+      - name: Verify private pilot compose configuration
+        env:
+          HELIX_PILOT_URL: https://pilot.example.invalid
+          HELIX_JWT_SECRET: disposable-ci-value
+          HELIX_DB_PASSWORD: 1234abcd
+          HELIX_TEMPORAL_PASSWORD: disposable-temporal-value
+        run: |
+          docker compose -p helixpilot -f docker-compose.yaml -f compose.helix-pilot.yaml config --format json > "$RUNNER_TEMP/compose.json"
+          node -e 'const s=require(process.argv[1]).services; const ports=Object.values(s).flatMap(x=>x.ports||[]); if(ports.length!==1||ports[0].host_ip!=="127.0.0.1"||!s.postiz.build||s.postiz.environment.DISABLE_REGISTRATION!=="true") throw Error("Unexpected pilot exposure or build settings")' "$RUNNER_TEMP/compose.json"

@@ -156,35 +156,29 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
 };
 
 const Message: FC<UserMessageProps> = (props) => {
-  const convertContentToImagesAndVideo = useMemo(() => {
-    const content = props.message?.content || '';
-    const text =
-      typeof content === 'string'
-        ? content
-        : content.map((p) => (p.type === 'text' ? p.text : '')).join('');
-
-    return text
-      .replace(/Video: (http.*mp4\n)/g, (match, p1) => {
-        return `<video controls class="h-[150px] w-[150px] rounded-[8px] mb-[10px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
-      })
-      .replace(/Image: (http.*\n)/g, (match, p1) => {
-        return `<img src="${p1.trim()}" class="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />`;
-      })
-      .replace(/\[\-\-Media\-\-\](.*)\[\-\-Media\-\-\]/g, (match, p1) => {
-        return `<div class="flex justify-center mt-[20px]">${p1}</div>`;
-      })
-      .replace(
-        /(\[--integrations--\][\s\S]*?\[--integrations--\])/g,
-        (match, p1) => {
-          return ``;
-        }
-      );
-  }, [props.message?.content]);
+  const content: unknown = props.message?.content;
+  const text = typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map(part => part?.type === 'text' && typeof part.text === 'string' ? part.text : '').join('')
+      : '';
+  const lines = text
+    .replace(/\[--integrations--\][\s\S]*?\[--integrations--\]/g, '')
+    .replace(/\[--Media--\]/g, '')
+    .split('\n');
   return (
-    <div
-      className="copilotKitMessage copilotKitUserMessage min-w-[300px]"
-      dangerouslySetInnerHTML={{ __html: convertContentToImagesAndVideo }}
-    />
+    <div className="copilotKitMessage copilotKitUserMessage min-w-[300px] whitespace-pre-wrap">
+      {lines.map((line, index) => {
+        const media = /^(Video|Image): (https?:\/\/[^\s]+)$/.exec(line.trim());
+        if (media?.[1] === 'Video') {
+          return <video key={index} controls src={media[2]} className="h-[150px] w-[150px] rounded-[8px] mb-[10px]" />;
+        }
+        if (media?.[1] === 'Image') {
+          return <img key={index} src={media[2]} alt="Attached image" className="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />;
+        }
+        return <React.Fragment key={index}>{index > 0 && '\n'}{line}</React.Fragment>;
+      })}
+    </div>
   );
 };
 const NewInput: FC<InputProps> = (props) => {

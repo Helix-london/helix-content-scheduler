@@ -1,0 +1,13 @@
+{
+  "unit": [
+    "node",
+    "--test",
+    "helix-tests/interface.cjs",
+    "helix-tests/calendar-time.cjs"
+  ],
+  "integration": [
+    "node",
+    "--test",
+    "helix-tests/interaction.cjs"
+  ]
+}

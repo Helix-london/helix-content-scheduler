@@ -1,3 +1,13 @@
+# HELIX Content Scheduler
+
+A self-hosted scheduler for owners and teams with finished content. On the calendar, connect your social accounts, upload media in the composer, select destinations and schedule in your time zone. Each platform determines the supported account types, media formats and publishing permissions.
+
+This is Daniel’s HELIX fork of [Postiz](https://github.com/gitroomhq/postiz-app), licensed under AGPL-3.0. Postiz provides authentication, social integrations, uploads, the calendar and delivery workers. The HELIX addition is the responsive first-use panel on the calendar, wired to the existing connection and composer controls. It stays compact for returning users with usable accounts.
+
+**Hosting:** follow the [upstream installation guide](https://docs.postiz.com/installation). A real deployment requires persistent storage, a running worker and approved provider applications with matching OAuth redirect URLs. Replace example secrets before exposing an installation. No customer credentials belong in Git. No public production scheduler or verified live channel delivery is claimed for this fork.
+
+---
+
 <p align="center">
   <a href="https://postiz.com/" target="_blank">
   <picture>
