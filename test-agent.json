@@ -10,10 +10,15 @@
     "--test",
     "helix-tests/interaction.cjs",
     "helix-tests/inbox.cjs",
-    "helix-tests/pilot/meta-contract.cjs"
+    "helix-tests/pilot/meta-contract.cjs",
+    "helix-tests/pilot/dispatch.cjs"
   ],
   "e2e": [
     "python3",
     "helix-tests/pilot/check.py"
+  ],
+  "performance": [
+    "node",
+    "helix-tests/pilot/inbox-volume.cjs"
   ]
 }

@@ -23,7 +23,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check excluded pilot packages
         run: python3 helix-tests/pilot/check-installed.py
-      - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs helix-tests/calendar-time.cjs helix-tests/inbox.cjs helix-tests/pilot/meta-contract.cjs
+      - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs helix-tests/calendar-time.cjs helix-tests/inbox.cjs helix-tests/pilot/meta-contract.cjs helix-tests/pilot/dispatch.cjs
+      - run: node helix-tests/pilot/inbox-volume.cjs
       - run: pnpm run build
       - name: Check the production sign-in screen
         env:
