@@ -1,11 +1,13 @@
 """Exercise the complete customer preview on mobile and desktop."""
 import os
+from tempfile import TemporaryDirectory
 from datetime import datetime, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 base = Path(__file__).resolve().parent
-output = Path(os.environ['HELIX_PILOT_OUTPUT'])
+temporary = TemporaryDirectory() if not os.environ.get('HELIX_PILOT_OUTPUT') else None
+output = Path(temporary.name if temporary else os.environ['HELIX_PILOT_OUTPUT'])
 output.mkdir(exist_ok=True, parents=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='chrome')
