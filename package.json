@@ -230,7 +230,9 @@
     "yargs": "^17.7.2",
     "yup": "^1.4.0",
     "zod": "4.6.6",
-    "zustand": "^5.0.5"
+    "zustand": "^5.0.5",
+    "ibm-cloud-sdk-core": "5.9.5",
+    "request": "npm:@cypress/request@3.0.10"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.7.1",
@@ -328,8 +330,8 @@
       "glob@13.0.6": "13.0.7",
       "node-forge@1.4.1": "1.4.4",
       "esbuild@0.27.3": "0.28.1",
-      "request": "npm:@cypress/request@3.0.10",
-      "ibm-cloud-sdk-core@5.4.8": "5.9.5"
+      "ibm-cloud-sdk-core@5.4.8": "5.9.5",
+      "request>form-data": "^2.5.6"
     },
     "onlyBuiltDependencies": [
       "bcrypt"
