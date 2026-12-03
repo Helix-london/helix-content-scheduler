@@ -24,6 +24,7 @@ import {
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { Calendar } from './calendar';
+import { SchedulerStart } from './scheduler-start';
 import { useDrag, useDrop } from 'react-dnd';
 import { DNDProvider } from '@gitroom/frontend/components/launches/helpers/dnd.provider';
 import { GeneratorComponent } from './generator/generator';
@@ -812,6 +813,13 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
+          <SchedulerStart
+            connectedCount={sortedIntegrations.filter(channel =>
+              !channel.disabled && !channel.refreshNeeded && !channel.inBetweenSteps
+            ).length}
+            connectControl={<AddProviderButton update={() => update(true)} />}
+            composeControl={<NewPost />}
+          />
           <Filters />
           <div className="flex-1 flex">
             <Calendar />
