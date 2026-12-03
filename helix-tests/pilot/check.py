@@ -16,11 +16,11 @@ with sync_playwright() as playwright:
         def capture(stage):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=output/f'{device}-{stage}.png',full_page=True)
-        for channel in ['LinkedIn Page','Mastodon']:
+        for channel in ['Instagram','Facebook Page']:
             page.get_by_role('button',name=f'Connect sample {channel}').click()
         capture('connect')
         page.get_by_text('Continue to upload').click()
-        asset.set_input_files({'name':'studio-update.png','mimeType':'image/png','buffer':(output/f'{device}-connect.png').read_bytes()})
+        asset.set_input_files({'name':'studio-update.webp','mimeType':'image/webp','buffer':(base/'studio.webp').read_bytes()})
         page.get_by_label('Caption').fill('Our studio update for the week.')
         capture('upload')
         page.get_by_text('Review schedule').click()
@@ -31,5 +31,11 @@ with sync_playwright() as playwright:
         page.get_by_text('Schedule both in walkthrough').click()
         expect(page.locator('#results article').filter(has_text='Scheduled · rehearsal')).to_have_count(2)
         capture('calendar')
+        page.get_by_text('Advance to scheduled time').click()
+        expect(page.locator('#results article').filter(has_text='1 simulated delivery')).to_have_count(2)
+        capture('delivery')
+        page.get_by_text('Open sample inbox').click()
+        expect(page.locator('#messages article')).to_have_count(3)
+        capture('inbox')
         page.close()
     browser.close()
