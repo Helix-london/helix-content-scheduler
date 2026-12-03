@@ -18,6 +18,9 @@ services:
       DISABLE_REGISTRATION: ${HELIX_DISABLE_REGISTRATION:-true}
       LINKEDIN_CLIENT_ID: ${HELIX_LINKEDIN_CLIENT_ID:-}
       LINKEDIN_CLIENT_SECRET: ${HELIX_LINKEDIN_CLIENT_SECRET:-}
+      MASTODON_URL: ${HELIX_MASTODON_URL:-https://mastodon.social}
+      MASTODON_CLIENT_ID: ${HELIX_MASTODON_CLIENT_ID:-}
+      MASTODON_CLIENT_SECRET: ${HELIX_MASTODON_CLIENT_SECRET:-}
   postiz-postgres:
     container_name: helix-pilot-postgres
     environment:
@@ -50,3 +53,6 @@ services:
 volumes:
   temporal-data:
   temporal-search:
+networks:
+  temporal-network:
+    name: helixpilot-temporal
