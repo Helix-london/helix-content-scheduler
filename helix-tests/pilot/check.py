@@ -1,41 +1,52 @@
-"""Test the offline walkthrough and capture its three steps at two viewport widths."""
+"""Exercise the complete customer preview on mobile and desktop."""
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 base = Path(__file__).resolve().parent
 output = Path(os.environ['HELIX_PILOT_OUTPUT'])
-output.mkdir(parents=True, exist_ok=True)
-with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(channel='chrome')
-    for device, width, height in [('mobile', 390, 844), ('desktop', 1440, 900)]:
-        page = browser.new_page(viewport={'width': width, 'height': height}, timezone_id='Europe/London')
+output.mkdir(exist_ok=True, parents=True)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel='chrome')
+    for device, width, height in [('mobile',390,844),('desktop',1440,900)]:
+        page = browser.new_page(viewport={'width':width,'height':height}, timezone_id='Europe/London')
         page.goto((base/'walkthrough.html').as_uri())
-        asset = page.locator('#asset')
-        def capture(stage):
+        def click(name):
+            page.get_by_role('button',name=name,exact=True).click()
+        def capture(name):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            page.screenshot(path=output/f'{device}-{stage}.png',full_page=True)
-        for channel in ['Instagram','Facebook Page']:
-            page.get_by_role('button',name=f'Connect sample {channel}').click()
+            page.screenshot(path=output/f'{device}-{name}.png',full_page=True)
+        click('Channels')
+        click('Connect Instagram')
+        click('Connect Facebook')
         capture('connect')
-        page.get_by_text('Continue to upload').click()
-        asset.set_input_files({'name':'studio-update.webp','mimeType':'image/webp','buffer':(base/'studio.webp').read_bytes()})
-        page.get_by_label('Caption').fill('Our studio update for the week.')
-        capture('upload')
-        page.get_by_text('Review schedule').click()
-        page.get_by_text('Schedule both in walkthrough').click()
-        expect(page.get_by_role('alert')).to_have_text('Choose a time in the future.')
-        page.get_by_label('Local date and time').fill((datetime.now()+timedelta(days=2)).strftime('%Y-%m-%dT10:00'))
+        click('Continue to post')
+        page.get_by_label('Photo or video').set_input_files(base/'studio.webp')
+        page.get_by_label('Caption').fill('Behind the scenes at the studio.')
+        date=(datetime.now()+timedelta(days=2)).strftime('%Y-%m-%dT10:30')
+        page.get_by_label('Date and time').fill(date)
+        capture('compose')
+        click('Schedule post')
+        expect(page.locator('#queue')).to_contain_text('Instagram · Facebook')
         capture('schedule')
-        page.get_by_text('Schedule both in walkthrough').click()
-        expect(page.locator('#results article').filter(has_text='Scheduled · rehearsal')).to_have_count(2)
-        capture('calendar')
-        page.get_by_text('Advance to scheduled time').click()
-        expect(page.locator('#results article').filter(has_text='1 simulated delivery')).to_have_count(2)
-        capture('delivery')
-        page.get_by_text('Open sample inbox').click()
-        expect(page.locator('#messages article')).to_have_count(3)
+        click('New post')
+        page.get_by_label('Photo or video').set_input_files(base/'studio.webp')
+        page.get_by_label('Caption').fill('A preview for Instagram.')
+        page.get_by_label('Facebook',exact=True).uncheck()
+        page.get_by_label('Date and time').fill(date.replace('10:30','09:00'))
+        click('Schedule post')
+        expect(page.locator('#queue strong').first).to_have_text('A preview for Instagram.')
+        expect(page.locator('#queue .tags').first).to_have_text('Instagram')
+        click('Inbox')
         capture('inbox')
+        page.get_by_label('Channel',exact=True).select_option('Email')
+        expect(page.locator('#threads button')).to_have_count(1)
+        expect(page.locator('#detail')).to_contain_text('Alex Morgan')
+        click('Channels')
+        click('Disconnect Facebook')
+        click('Continue to post')
+        expect(page.get_by_label('Facebook',exact=True)).to_have_count(0)
         page.close()
+        print(f'{device}: connect, single/multiple channels, upload, chronological schedule and filtered inbox passed')
     browser.close()
