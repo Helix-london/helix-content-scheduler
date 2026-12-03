@@ -1,1 +1,12 @@
-{"unit":["node","--test","helix-tests/interface.cjs"]}
+{
+  "unit": [
+    "node",
+    "--test",
+    "helix-tests/interface.cjs"
+  ],
+  "integration": [
+    "node",
+    "--test",
+    "helix-tests/interaction.cjs"
+  ]
+}
