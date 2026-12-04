@@ -171,6 +171,18 @@ export class PostsRepository {
   // the 'Unknown Error' placeholder instead). Internal debug strings (e.g.
   // 'Refresh channel needed') and unmapped failures come out as null, except
   // the two unconfirmed-post strings, which get the notification's text.
+  private deliveryUnconfirmed(error?: string | null): boolean {
+    if (!error) return false;
+    if (error === 'Could not confirm the post status' ||
+        error === 'Could not publish after several attempts') return true;
+    if (!error.startsWith('{')) return false;
+    try {
+      return JSON.parse(error)?.delivery === 'unconfirmed';
+    } catch {
+      return false;
+    }
+  }
+
   private curatedError(
     error?: string | null,
     integration?: { providerIdentifier: string; name: string }
@@ -179,10 +191,7 @@ export class PostsRepository {
       return null;
     }
     // the post may be live, but the platform never gave a final status
-    if (
-      error === 'Could not confirm the post status' ||
-      error === 'Could not publish after several attempts'
-    ) {
+    if (this.deliveryUnconfirmed(error)) {
       return `Your post was sent to ${capitalize(
         integration?.providerIdentifier
       )}, but we couldn't confirm it was published. Please check your ${
@@ -301,6 +310,7 @@ export class PostsRepository {
     for (const row of list) {
       const post = {
         ...row,
+        deliveryUnconfirmed: row.state === 'ERROR' && this.deliveryUnconfirmed(row.error),
         // the stored error stays on the row after a retry succeeds
         error:
           row.state === 'ERROR'

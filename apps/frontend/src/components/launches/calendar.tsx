@@ -1218,6 +1218,7 @@ export const CalendarItem: FC<{
   display: 'day' | 'week' | 'month';
   showTime?: boolean;
   post: Post & {
+    deliveryUnconfirmed?: boolean;
     integration: Integration;
     tags: {
       tag: Tags;
@@ -1278,6 +1279,18 @@ export const CalendarItem: FC<{
         opacity,
       }}
     >
+      {(state === 'PUBLISHED' || (state === 'ERROR' && post.deliveryUnconfirmed)) && (
+        <div className="flex flex-wrap items-center gap-x-2 rounded-t-[10px] bg-newSettings px-2 py-1 text-[12px] leading-tight">
+          <strong>{state === 'PUBLISHED' ? t('published', 'Published') : t('delivery_unconfirmed', 'Delivery unconfirmed')}</strong>
+          <span>{post.integration.name}</span>
+          {state === 'PUBLISHED' && /^https?:\/\//i.test(post.releaseURL || '') && (
+            <button type="button" className="underline" onClick={event => { event.stopPropagation(); openPost(); }}>
+              {t('view_post', 'View post')}
+            </button>
+          )}
+          {post.deliveryUnconfirmed && <span>{t('check_channel_before_retry', 'Check this channel before posting again.')}</span>}
+        </div>
+      )}
       {state === 'ERROR' && (
         <div
           className={clsx(

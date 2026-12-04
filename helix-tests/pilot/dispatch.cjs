@@ -81,4 +81,5 @@ test('Facebook accepted the request but acknowledgement was lost: flag uncertain
   assert.deepEqual(f.calls,['facebook']);
   assert.equal(f.updates.length,0);
   assert.equal(f.errors[0][1],'ERROR');
+  assert.equal(f.errors[0][2].delivery,'unconfirmed');
 });

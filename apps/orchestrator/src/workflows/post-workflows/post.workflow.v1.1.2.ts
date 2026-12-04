@@ -310,7 +310,7 @@ export async function postWorkflowV112({
   // published - mark the error with a distinct message so the user checks the
   // account before reposting manually and duplicating it.
   const markUnconfirmed = async (err: any) => {
-    await changeState(postsList[0].id, 'ERROR', err, postsList);
+    await changeState(postsList[0].id, 'ERROR', { delivery: 'unconfirmed', cause: err }, postsList);
     await inAppNotification(
       post.organizationId,
       `We couldn't confirm your post on ${capitalize(
