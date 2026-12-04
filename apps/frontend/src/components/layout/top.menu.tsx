@@ -43,6 +43,11 @@ export const useMenuItem = () => {
       path: '/launches',
     },
     {
+      name: t('inbox', 'Inbox'),
+      path: '/inbox',
+      icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5"/></svg>,
+    },
+    {
       name: 'Agent',
       icon: (
         <svg

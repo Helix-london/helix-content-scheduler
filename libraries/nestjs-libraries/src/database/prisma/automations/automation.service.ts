@@ -677,6 +677,10 @@ export class AutomationService {
   // The webhook intake: answers fast, only finds the comments that trigger an
   // automation and queues them on their channel. Throws when a run could not
   // be queued, the platform then delivers the events again.
+  inbox(orgId: string) {
+    return this._automationRepository.inbox(orgId);
+  }
+
   async processWebhook(platform: string, payload: any) {
     if (!automationWebhooksEnabled()) {
       return { received: true };
@@ -706,6 +710,16 @@ export class AutomationService {
     let failed: unknown;
     for (const event of events) {
       try {
+        if (process.env.HELIX_META_INBOX === 'true' && ['facebook', 'instagram', 'instagram-standalone'].includes(platform) && event.senderId) {
+          const channels = await this._automationRepository.getIntegrationsByInternalId(channelPlatforms, event.accountId);
+          // A single Meta event has no HELIX tenant ID. Never distribute private messages to ambiguous owners.
+          const eventId = event.type === 'comment' ? event.commentId : event.messageId;
+          if (channels.length === 1 && eventId && eventId.length <= 512 && !eventId.includes('\u0000')) {
+            const kind = event.type === 'comment' ? 'Post comment' : event.storyReply ? 'Story reply' : 'Direct message';
+            const sender = event.type === 'comment' && event.senderName ? event.senderName : event.senderId;
+            await this._automationRepository.storeInboxItem(channels[0].id, eventId, kind, sender, event.text);
+          }
+        }
         await this.processEvent(platforms, channelPlatforms, event, once);
       } catch (err) {
         // an event the database refuses would fail every delivery again,

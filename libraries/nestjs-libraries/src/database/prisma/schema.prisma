@@ -371,7 +371,22 @@ model Customer {
   @@unique([orgId, name, deletedAt])
 }
 
+model PilotInboxItem {
+  id            String      @id @default(cuid())
+  integrationId String
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  eventId       String
+  kind          String
+  sender        String
+  text          String
+  receivedAt    DateTime    @default(now())
+
+  @@unique([integrationId, eventId, kind])
+  @@index([integrationId, receivedAt])
+}
+
 model Integration {
+  pilotInboxItems PilotInboxItem[]
   id                    String                 @id @default(cuid())
   internalId            String
   organizationId        String

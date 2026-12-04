@@ -16,6 +16,10 @@ services:
       JWT_SECRET: ${HELIX_JWT_SECRET:?use a fresh random secret}
       DATABASE_URL: postgresql://postiz-user:${HELIX_DB_PASSWORD:?use a fresh hex password}@postiz-postgres:5432/postiz-db-local
       DISABLE_REGISTRATION: ${HELIX_DISABLE_REGISTRATION:-true}
+      FACEBOOK_APP_ID: ${HELIX_META_APP_ID:?set the Meta app ID}
+      FACEBOOK_APP_SECRET: ${HELIX_META_APP_SECRET:?set the Meta app secret}
+      AUTOMATIONS_VERIFY_TOKEN: ${HELIX_META_VERIFY_TOKEN:?set the Meta webhook verification token}
+      HELIX_META_INBOX: "true"
       LINKEDIN_CLIENT_ID: ${HELIX_LINKEDIN_CLIENT_ID:-}
       LINKEDIN_CLIENT_SECRET: ${HELIX_LINKEDIN_CLIENT_SECRET:-}
       MASTODON_URL: ${HELIX_MASTODON_URL:-https://mastodon.social}

@@ -1470,6 +1470,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         .map(
           (messaging: any): AutomationEvent => ({
             type: 'message',
+            messageId: typeof messaging.message.mid === 'string' ? messaging.message.mid : undefined,
+            storyReply: !!messaging.message.reply_to?.story,
             accountId: String(entry.id),
             senderId: String(messaging.sender.id),
             text: String(messaging.message.text),

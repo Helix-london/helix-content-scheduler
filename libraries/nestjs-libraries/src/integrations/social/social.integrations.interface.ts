@@ -313,6 +313,8 @@ export type AutomationEvent =
     }
   | {
       type: 'message';
+      messageId?: string;
+      storyReply?: boolean;
       accountId: string;
       senderId: string;
       text: string;

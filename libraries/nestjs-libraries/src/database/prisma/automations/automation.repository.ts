@@ -22,11 +22,29 @@ export const storableText = (value: any, max: number) =>
 export class AutomationRepository {
   constructor(
     private _automation: PrismaRepository<'automation'>,
+    private _inbox: PrismaRepository<'pilotInboxItem'>,
     private _automationRun: PrismaRepository<'automationRun'>,
     private _automationOptOut: PrismaRepository<'automationOptOut'>,
     private _posts: PrismaRepository<'post'>,
     private _integrations: PrismaRepository<'integration'>
   ) {}
+
+  async storeInboxItem(integrationId: string, eventId: string, kind: string, sender: string, text: string) {
+    await this._inbox.model.pilotInboxItem.createMany({
+      data: [{integrationId, eventId, kind, sender: storableText(sender, 240), text: storableText(text, 16000)}],
+      skipDuplicates: true,
+    });
+  }
+
+  inbox(orgId: string) {
+    return this._inbox.model.pilotInboxItem.findMany({
+      where: {integration: {organizationId: orgId, deletedAt: null, disabled: false}},
+      select: {id: true, kind: true, text: true, sender: true, receivedAt: true,
+        integration: {select: {name: true, providerIdentifier: true}}},
+      orderBy: [{receivedAt: 'desc'}, {id: 'desc'}],
+      take: 100,
+    });
+  }
 
   getAutomations(orgId: string) {
     return this._automation.model.automation.findMany({

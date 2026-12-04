@@ -12,6 +12,14 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: pilot_ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +33,12 @@ jobs:
         run: python3 helix-tests/pilot/check-installed.py
       - run: node --test helix-tests/interface.cjs helix-tests/interaction.cjs helix-tests/calendar-time.cjs helix-tests/inbox.cjs helix-tests/pilot/meta-contract.cjs helix-tests/pilot/dispatch.cjs
       - run: node helix-tests/pilot/inbox-volume.cjs
+      - name: Check private inbox persistence and tenant isolation
+        env:
+          DATABASE_URL: postgresql://postgres:disposable-ci-only@127.0.0.1:5432/pilot_ci
+        run: |
+          pnpm run prisma-db-push
+          node --test helix-tests/pilot/inbox-postgres.cjs
       - run: pnpm run build
       - name: Check the production sign-in screen
         env:
@@ -43,6 +57,9 @@ jobs:
           HELIX_JWT_SECRET: disposable-ci-value
           HELIX_DB_PASSWORD: 1234abcd
           HELIX_TEMPORAL_PASSWORD: disposable-temporal-value
+          HELIX_META_APP_ID: disposable-ci-id
+          HELIX_META_APP_SECRET: disposable-ci-secret
+          HELIX_META_VERIFY_TOKEN: disposable-ci-verification
         run: |
           docker compose -p helixpilot -f docker-compose.yaml -f compose.helix-pilot.yaml config --format json > "$RUNNER_TEMP/compose.json"
           node -e 'const s=require(process.argv[1]).services; const ports=Object.values(s).flatMap(x=>x.ports||[]); if(ports.length!==1||ports[0].host_ip!=="127.0.0.1"||!s.postiz.build||s.postiz.environment.DISABLE_REGISTRATION!=="true") throw Error("Unexpected pilot exposure or build settings")' "$RUNNER_TEMP/compose.json"
