@@ -469,8 +469,21 @@ export class AutomationService {
   // for a post's channel when the post is saved with an automation, and
   // daily for every channel with an automation (a reconnected channel, or
   // one the platform unsubscribed, gets it again)
-  async subscribeIntegration(orgId: string, integrationId: string) {
-    if (!automationsEnabled()) {
+  async enableInbox(orgId: string) {
+    let connected = 0;
+    let subscribed = 0;
+    for (const platform of ['facebook', 'instagram']) {
+      const channels = await this._automationRepository.getIntegrationIdsByPlatform(orgId, platform);
+      for (const channel of channels) {
+        connected++;
+        if (await this.subscribeIntegration(orgId, channel.id, true)) subscribed++;
+      }
+    }
+    return {connected, subscribed};
+  }
+
+  async subscribeIntegration(orgId: string, integrationId: string, forInbox = false) {
+    if (!automationsEnabled() || (forInbox && process.env.HELIX_META_INBOX !== 'true')) {
       return false;
     }
 
@@ -499,10 +512,10 @@ export class AutomationService {
     );
     if (
       !provider?.subscribeToAutomations ||
-      !(await this._automationRepository.hasActiveAutomations(
+      (!forInbox && !(await this._automationRepository.hasActiveAutomations(
         orgId,
         integration.providerIdentifier
-      ))
+      )))
     ) {
       return false;
     }

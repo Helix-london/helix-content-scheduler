@@ -22,6 +22,11 @@ export class AutomationsController {
   constructor(private _automationService: AutomationService) {}
 
   // the platforms that can run automations and their actions
+  @Post('/inbox/enable')
+  enableInbox(@GetOrgFromRequest() org: Organization) {
+    return this._automationService.enableInbox(org.id);
+  }
+
   @Get('/inbox')
   inbox(@GetOrgFromRequest() org: Organization) {
     return this._automationService.inbox(org.id);
