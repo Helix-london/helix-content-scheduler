@@ -1,0 +1,25 @@
+name: HELIX isolated staging rehearsal
+on:
+  workflow_dispatch:
+  push:
+    branches: [helix/private-meta-pilot]
+    paths:
+      - '.github/workflows/helix-staging.yml'
+      - 'pilot/rehearse.sh'
+      - 'Dockerfile.dev'
+      - 'compose.helix-pilot.yaml'
+permissions:
+  contents: read
+concurrency:
+  group: helix-staging-rehearsal
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start isolated services and verify a persisted signed reply
+        run: bash pilot/rehearse.sh
