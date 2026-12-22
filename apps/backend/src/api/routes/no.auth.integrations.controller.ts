@@ -63,9 +63,23 @@ export class NoAuthIntegrationsController {
     const integrationProvider =
       this._integrationManager.getSocialIntegration(integration);
 
+    const telegram = integration === 'telegram';
+    const validState = typeof body.state === 'string' && /^[a-zA-Z0-9]{17}$/.test(body.state);
+    const invalidPair = () => new HttpException('Invalid or expired Telegram pairing', 400);
+    if (telegram && (!validState || integrationProvider.identifier !== 'telegram' ||
+        typeof body.code !== 'string' || !/^-?[0-9]{1,16}$/.test(body.code))) {
+      throw invalidPair();
+    }
+    const readState = async (key: string) => {
+      try {
+        return await ioRedis.get(key);
+      } catch {
+        throw new HttpException('Login state unavailable', 503);
+      }
+    };
     const getCodeVerifier = integrationProvider.customFields
       ? 'none'
-      : await ioRedis.get(`login:${body.state}`);
+      : await readState(`login:${body.state}`);
     if (!getCodeVerifier) {
       // The state expires after an hour and is deleted once used (page reload)
       throw new HttpException(
@@ -74,14 +88,32 @@ export class NoAuthIntegrationsController {
       );
     }
 
-    const organization = await ioRedis.get(`organization:${body.state}`);
+    if (validState) {
+      const expected = await readState(`telegramLogin:${body.state}`);
+      if (telegram ? expected !== getCodeVerifier : !!expected) throw invalidPair();
+    }
+
+    const organization = await readState(`organization:${body.state}`);
     if (!organization) {
       throw new Error('Organization not found');
     }
 
     const org = await this._organizationService.getOrgById(organization);
 
-    if (!integrationProvider.customFields) {
+    if (telegram) {
+      if (!org || org.id !== organization || !/^[a-zA-Z0-9]{10}$/.test(getCodeVerifier)) {
+        throw invalidPair();
+      }
+      try {
+        if (
+          (await ioRedis.get(`telegramPair:${getCodeVerifier}`)) !== body.code ||
+          (await ioRedis.getdel(`login:${body.state}`)) !== getCodeVerifier ||
+          (await ioRedis.getdel(`telegramLogin:${body.state}`)) !== getCodeVerifier
+        ) throw invalidPair();
+      } catch {
+        throw invalidPair();
+      }
+    } else if (!integrationProvider.customFields) {
       await ioRedis.del(`login:${body.state}`);
     }
 
@@ -186,7 +218,7 @@ export class NoAuthIntegrationsController {
           });
         }
 
-        console.log(`Authentication failed for ${integration}:`, err);
+        console.warn('Integration authentication failed');
         return res({
           error: 'Authentication failed',
           accessToken: '',

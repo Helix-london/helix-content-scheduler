@@ -4,18 +4,46 @@ import { Redis } from 'ioredis';
 class MockRedis {
   private data: Map<string, any> = new Map();
 
-  async get(key: string) {
+  private deadlines = new Map<string, number>();
+
+  private current(key: string) {
+    const deadline = this.deadlines.get(key);
+    if (deadline !== undefined && deadline <= Date.now()) {
+      this.data.delete(key);
+      this.deadlines.delete(key);
+    }
     return this.data.get(key);
   }
 
-  async set(key: string, value: any) {
+  async get(key: string) {
+    return this.current(key);
+  }
+
+  async getdel(key: string) {
+    const value = this.current(key);
+    this.data.delete(key);
+    this.deadlines.delete(key);
+    return value ?? null;
+  }
+
+  async set(key: string, value: any, ...args: unknown[]) {
+    const ex = args.indexOf('EX');
+    const seconds = Number(args[ex + 1]);
+    this.current(key);
+    if (args.includes('NX') && this.data.has(key)) return null;
+    if (ex >= 0 && (!Number.isSafeInteger(seconds) || seconds <= 0)) {
+      throw new Error('Invalid expiry');
+    }
+    if (ex >= 0) this.deadlines.set(key, Date.now() + seconds * 1000);
+    else this.deadlines.delete(key);
     this.data.set(key, value);
     return 'OK';
   }
 
   async del(key: string) {
-    this.data.delete(key);
-    return 1;
+    this.current(key);
+    this.deadlines.delete(key);
+    return this.data.delete(key) ? 1 : 0;
   }
 
   async rpush(key: string, value: any) {

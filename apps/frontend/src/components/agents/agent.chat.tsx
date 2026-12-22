@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -156,35 +155,41 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
 };
 
 const Message: FC<UserMessageProps> = (props) => {
-  const convertContentToImagesAndVideo = useMemo(() => {
-    const content = props.message?.content || '';
-    const text =
-      typeof content === 'string'
-        ? content
-        : content.map((p) => (p.type === 'text' ? p.text : '')).join('');
-
-    return text
-      .replace(/Video: (http.*mp4\n)/g, (match, p1) => {
-        return `<video controls class="h-[150px] w-[150px] rounded-[8px] mb-[10px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
-      })
-      .replace(/Image: (http.*\n)/g, (match, p1) => {
-        return `<img src="${p1.trim()}" class="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />`;
-      })
-      .replace(/\[\-\-Media\-\-\](.*)\[\-\-Media\-\-\]/g, (match, p1) => {
-        return `<div class="flex justify-center mt-[20px]">${p1}</div>`;
-      })
-      .replace(
-        /(\[--integrations--\][\s\S]*?\[--integrations--\])/g,
-        (match, p1) => {
-          return ``;
-        }
-      );
-  }, [props.message?.content]);
+  const content: unknown = props.message?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content)
+    ? content.map((part: unknown) =>
+        part && typeof part === 'object' && 'type' in part && part.type === 'text' &&
+        'text' in part && typeof part.text === 'string' ? part.text : ''
+      ).join('')
+    : '';
+  const visible = text.replace(/\[--integrations--\][\s\S]*?\[--integrations--\]/g, '');
+  const sections = visible.split('[--Media--]');
+  if (sections.length % 2 === 0) {
+    const trailing = sections.pop();
+    sections[sections.length - 1] += '[--Media--]' + trailing;
+  }
   return (
-    <div
-      className="copilotKitMessage copilotKitUserMessage min-w-[300px]"
-      dangerouslySetInnerHTML={{ __html: convertContentToImagesAndVideo }}
-    />
+    <div className="copilotKitMessage copilotKitUserMessage min-w-[300px] whitespace-pre-wrap">
+      {sections.map((section, index) => {
+        if (index % 2 === 0) return section;
+        return (
+          <div key={index} className="flex justify-center mt-[20px]">
+            {section.split(/\r?\n/).map((line, i) => {
+              const media = /^(Image|Video): (https?:\/\/[^\s]+)$/.exec(line);
+              if (!media) return <React.Fragment key={i}>{i > 0 ? '\n' : ''}{line}</React.Fragment>;
+              return media[1] === 'Video' ? (
+                <video key={i} controls preload="none" className="h-[150px] w-[150px] rounded-[8px] mb-[10px]">
+                  <source src={media[2]} type="video/mp4" />
+                </video>
+              ) : (
+                <img key={i} src={media[2]} alt="Attached image" referrerPolicy="no-referrer"
+                  className="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
   );
 };
 const NewInput: FC<InputProps> = (props) => {

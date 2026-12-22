@@ -3,7 +3,14 @@ import { withSentryConfig } from '@sentry/nextjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Let Node resolve the sanitizer and its DOM runtime with their packaged assets.
+  serverExternalPackages: ['isomorphic-dompurify', 'jsdom'],
   experimental: {
+    ...(process.env.ISOLATED_CI === '1' ? {
+      cpus: 1,
+      webpackMemoryOptimizations: true,
+      webpackBuildWorker: true,
+    } : {}),
     proxyTimeout: 90_000,
   },
   // Document-Policy header for browser profiling
@@ -22,12 +29,16 @@ const nextConfig = {
   },
   reactStrictMode: false,
   // Enable production sourcemaps for Sentry
-  productionBrowserSourceMaps: true,
+  productionBrowserSourceMaps: process.env.ISOLATED_CI !== '1',
 
   // Custom webpack config to ensure sourcemaps are generated properly
   webpack: (config, { buildId, dev, isServer, defaultLoaders }) => {
     // Enable sourcemaps for both client and server in production
-    if (!dev) {
+    if (process.env.ISOLATED_CI === '1') {
+      config.cache = false;
+      config.devtool = false;
+      config.parallelism = 2;
+    } else if (!dev) {
       config.devtool = isServer ? 'source-map' : 'hidden-source-map';
     }
 
@@ -56,7 +67,7 @@ const nextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
+export default process.env.ISOLATED_CI === '1' ? nextConfig : withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,

@@ -49,6 +49,16 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   async generateAuthUrl() {
     const state = makeSecureId(17);
     const word = makeSecureId(10);
+    try {
+      if (
+        (await ioRedis.set(`telegramLogin:${state}`, word, 'EX', 3600, 'NX')) !== 'OK' ||
+        (await ioRedis.set(`telegramPending:${word}`, state, 'EX', 3600, 'NX')) !== 'OK'
+      ) {
+        throw new Error('Pairing unavailable');
+      }
+    } catch {
+      throw new Error('Telegram pairing unavailable');
+    }
     return {
       url: `${word}||${state}`,
       codeVerifier: word,
@@ -62,22 +72,20 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     refresh?: string;
   }) {
     const pairKey = `telegramPair:${params.codeVerifier}`;
-    const pairedChatId = await ioRedis.get(pairKey);
-    if (!pairedChatId) {
-      return 'No chat found';
+    let chat;
+    try {
+      const pairedChatId = await ioRedis.getdel(pairKey);
+      if (!pairedChatId || pairedChatId !== params.code) {
+        return 'No chat found';
+      }
+      chat = await telegramBot.getChat(pairedChatId);
+    } catch {
+      throw new Error('Telegram profile lookup failed');
     }
-    await ioRedis.del(pairKey);
 
-    const chat = await telegramBot.getChat(pairedChatId);
-
-    console.log(JSON.stringify(chat));
     if (!chat?.id) {
       return 'No chat found';
     }
-
-    const photo = !chat?.photo?.big_file_id
-      ? ''
-      : await telegramBot.getFileLink(chat.photo.big_file_id);
 
     // Modified id to work with chat.username (public groups/channels) or chat.id (private groups/channels) when chat.username is not available
     return {
@@ -86,12 +94,33 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
       accessToken: String(chat.id),
       refreshToken: '',
       expiresIn: dayjs().add(200, 'year').unix() - dayjs().unix(),
-      picture: photo || '',
+      // Telegram file URLs include the bot credential. Keep them server-side.
+      picture: '',
       username: chat.username!,
     };
   }
 
   async getBotId(query: { id?: number; word: string }) {
+    try {
+      return await this.pollUpdates(query);
+    } catch {
+      throw new Error('Telegram pairing failed');
+    }
+  }
+
+  private async pollUpdates(query: { id?: number; word: string }) {
+    if (typeof query.word !== 'string' || !/^[a-zA-Z0-9]{10}$/.test(query.word)) {
+      return {};
+    }
+    const pending = `telegramPending:${query.word}`;
+    const state = await ioRedis.get(pending);
+    if (!state || !/^[a-zA-Z0-9]{17}$/.test(state)) return {};
+    const isCurrent = async () =>
+      (await ioRedis.get(`telegramLogin:${state}`)) === query.word &&
+      (await ioRedis.get(`login:${state}`)) === query.word &&
+      !!(await ioRedis.get(`organization:${state}`));
+    if (!(await isCurrent())) return {};
+
     // Added allowed_updates Ensure only necessary updates are fetched
     const res = await telegramBot.getUpdates({
       ...(query.id ? { offset: query.id } : {}),
@@ -110,12 +139,9 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
 
     // prevents the code from running while chatId is still undefined to avoid the error 'ETELEGRAM: 400 Bad Request: chat_id is empty'. the code would still work eventually but console spam is not pretty
     if (chatId) {
-      await ioRedis.set(
-        `telegramPair:${query.word}`,
-        String(chatId),
-        'EX',
-        3600
-      );
+      if (!(await isCurrent()) || (await ioRedis.getdel(pending)) !== state) {
+        return {};
+      }
       //get the numberic ID of the bot
       const botId = (await telegramBot.getMe()).id;
       // check if the bot is an admin in the chat
@@ -126,23 +152,39 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
 
       if (!isAdmin) {
         // alternatively you can replace this with a console.log if you do not want to inform the user of the bot's admin status
-        telegramBot.sendMessage(
+        await telegramBot.sendMessage(
           chatId,
-          "Connection Successful. I don't have admin privileges to delete these messages, please go ahead and remove them yourself."
+          "Pairing request received. I don't have admin privileges to delete these messages, please go ahead and remove them yourself."
         );
       } else {
         // Delete the message that triggered the connection
-        await telegramBot.deleteMessage(chatId, connectMessageId);
+        if (connectMessageId !== undefined) {
+          await telegramBot.deleteMessage(chatId, connectMessageId);
+        }
         // Send success message to the chat
         const successMessage = await telegramBot.sendMessage(
           chatId,
-          'Connection Successful. Message will be deleted in 10 seconds.'
+          'Pairing request received. Message will be deleted in 10 seconds.'
         );
         // Delete the success message after 10 seconds
         setTimeout(async () => {
-          await telegramBot.deleteMessage(chatId, successMessage.message_id);
-          console.log('Success message deleted.');
+          try {
+            await telegramBot.deleteMessage(chatId, successMessage.message_id);
+          } catch {
+            console.warn('Telegram confirmation cleanup failed');
+          }
         }, 10000);
+      }
+      if (!(await isCurrent())) return {};
+      const stored = await ioRedis.set(
+        `telegramPair:${query.word}`,
+        String(chatId),
+        'EX',
+        3600,
+        'NX'
+      );
+      if (stored !== 'OK') {
+        throw new Error('Pairing already exists');
       }
     }
 
@@ -208,20 +250,48 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
       // succeed, so surface it to the user instead.
       const body = error?.response?.body;
       if (error?.code === 'ETELEGRAM' && body?.error_code === 400) {
-        const description = (body.description || '').replace(
-          'Bad Request: ',
-          ''
-        );
         throw new BadBody(
           'telegram-error',
-          JSON.stringify(body),
-          Buffer.from(JSON.stringify(body)),
-          description === 'failed to get HTTP URL content'
+          '{"error_code":400}',
+          '{}',
+          body.description === 'Bad Request: failed to get HTTP URL content'
             ? 'Telegram could not download your media file, please check the file and try again'
-            : `Telegram rejected the post: ${description}`
+            : 'Telegram rejected the post. Check the message and media.'
         );
       }
-      throw error;
+      const status = error?.code === 'ETELEGRAM' ? body?.error_code : undefined;
+      if (status === 401 || status === 403) {
+        throw new BadBody(
+          'telegram-error', JSON.stringify({ error_code: status }), '{}',
+          'Telegram denied access. Check the bot connection and permissions.'
+        );
+      }
+      if (status === 429) {
+        const seconds = body?.parameters?.retry_after;
+        const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+        // Existing workflows retry generic errors without respecting retry_after.
+        throw Object.assign(new BadBody(
+          'telegram-error', JSON.stringify({ error_code: 429, retry_after: delay }), '{}',
+          delay ? 'Telegram rate limit reached. Wait at least ' + delay + ' seconds before retrying.'
+            : 'Telegram rate limit reached. Please retry later.'
+        ), { status: 429, retry_after: delay });
+      }
+      if (error instanceof BadBody && (error as any).partialTelegramDelivery === true) {
+        throw new BadBody(
+          'telegram-error', '{}', '{}',
+          'Telegram delivery may be partial. Check the channel before resending.'
+        );
+      }
+      if (error instanceof BadBody) {
+        throw new BadBody('telegram-error', '{}', '{}', 'Invalid Telegram post');
+      }
+      if (Number.isInteger(status) && status >= 500 && status < 600) {
+        throw new Error('Telegram posting failed');
+      }
+      throw new BadBody(
+        'telegram-error', '{}', '{}',
+        'Telegram delivery is unconfirmed. Check the channel before resending.'
+      );
     }
   }
 
@@ -244,7 +314,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     if (processedMedia.length === 0) {
       const response = await telegramBot.sendMessage(accessToken, text, {
         parse_mode: 'HTML',
-        ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+        ...(replyToMessageId ? { reply_parameters: { message_id: replyToMessageId } } : {}),
       });
       messageId = response.message_id;
     }
@@ -254,7 +324,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
       const options = {
         caption: text,
         parse_mode: 'HTML' as const,
-        ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+        ...(replyToMessageId ? { reply_parameters: { message_id: replyToMessageId } } : {}),
       };
       const response =
         media.type === 'video'
@@ -290,17 +360,30 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
           parse_mode: 'HTML',
         }));
 
-        const response = await telegramBot.sendMediaGroup(
-          accessToken,
-          mediaGroup as any[],
-          {
-            ...(replyToMessageId && i === 0
-              ? { reply_to_message_id: replyToMessageId }
-              : {}),
+        try {
+          const response = await telegramBot.sendMediaGroup(
+            accessToken,
+            mediaGroup as any[],
+            {
+              ...(replyToMessageId && i === 0
+                ? { reply_parameters: { message_id: replyToMessageId } }
+                : {}),
+            }
+          );
+          if (!response?.[0]?.message_id) {
+            throw Object.assign(new BadBody('telegram-error', '{}', '{}'), {
+              partialTelegramDelivery: true,
+            });
           }
-        );
-        if (i === 0) {
-          messageId = response[0].message_id;
+          if (i === 0) {
+            messageId = response[0].message_id;
+          }
+        } catch (failure) {
+          if (i === 0) throw failure;
+          // Do not replay delivered groups when a later group fails.
+          throw Object.assign(new BadBody('telegram-error', '{}', '{}'), {
+            partialTelegramDelivery: true,
+          });
         }
       }
     }
@@ -376,17 +459,14 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     try {
       const chatMember = await telegramBot.getChatMember(chatId, botId);
 
-      if (
-        chatMember.status === 'administrator' ||
-        chatMember.status === 'creator'
-      ) {
-        const permissions = chatMember.can_delete_messages;
-        return !!permissions; // Return true if bot can delete messages
-      }
-
-      return false;
+      return (
+        (chatMember.status === 'administrator' ||
+          chatMember.status === 'creator') &&
+        'can_delete_messages' in chatMember &&
+        chatMember.can_delete_messages === true
+      );
     } catch (error) {
-      console.error('Error checking bot privileges:', error);
+      console.error('Telegram privilege check failed');
       return false;
     }
   }

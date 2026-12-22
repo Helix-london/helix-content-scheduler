@@ -242,6 +242,9 @@ export class IntegrationRepository {
     params: Partial<Integration>,
     read: Pick<Integration, 'providerIdentifier' | 'internalId'>
   ) {
+    if (read.providerIdentifier === 'telegram') {
+      delete params.picture;
+    }
     if (
       params.picture &&
       (params.picture.indexOf(process.env.CLOUDFLARE_BUCKET_URL!) === -1 ||
@@ -252,7 +255,7 @@ export class IntegrationRepository {
       params.picture = await this.storage
         .uploadSimple(params.picture)
         .catch((err) => {
-          console.log('Failed to upload profile picture:', params.picture, err);
+          console.warn('Profile picture upload failed');
           return undefined;
         });
     }

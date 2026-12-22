@@ -1,54 +1,63 @@
----
 name: Build
-
-on:
+'on':
   push:
-  merge_group:
   pull_request:
-
+  merge_group:
+permissions:
+  contents: read
 jobs:
   build:
-    # private copies may run on a runner of their own; public ones and forks never do
-    runs-on: ${{ github.event.repository.private && vars.RUNNER || 'ubuntu-latest' }}
-
-    strategy:
-      matrix:
-        node-version: ['22.12.0']
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
-
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 10
-          run_install: false
-
-      - name: Get pnpm store directory
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify source, pin tools and prepare locked dependencies
         shell: bash
         run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-#      - name: Setup pnpm cache
-#        uses: actions/cache@v4
-#        with:
-#          path: |
-#            ${{ env.STORE_PATH }}
-#            ${{ github.workspace }}/.next/cache
-#          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ hashFiles('**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
-#          restore-keys: |
-#            ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Build
-        run: pnpm run build
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = x86_64
+          test "$(df -B1 . | awk 'NR==2 {print $4}')" -ge 8500000000
+          test -z "$(git ls-files -s | grep -Ev '^100(644|755) ' || true)"
+          test "$(git ls-files -- '.npmrc' '**/.npmrc' '.pnpmfile.*' '**/.pnpmfile.*')" = .npmrc
+          echo "b3edf07c823ee18f115df593f1efb44dbe02ef06e1325583d9fc21c050dde08f  .npmrc" | sha256sum -c --status
+          echo "dd5e467db993a169c50c736f05298792773a9fe1d9f85a3f22ba602b30075ab5  pnpm-workspace.yaml" | sha256sum -c --status
+          echo "e6a117b6db33fe7df4cca296290e8fec74ed2011ae9e5c1d6f685d8d6d17472d  pnpm-lock.yaml" | sha256sum -c --status
+          # Refresh these hashes only after reviewing the registry, lock sources and integrity.
+          tools=$(mktemp -d "$RUNNER_TEMP/approved.XXXXXXXX")
+          cd "$tools"
+          fetch() {
+            curl -qfsSL --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' -o "$2" "$1"
+          }
+          fetch https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz node.tar.xz
+          echo '1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce  node.tar.xz' | sha256sum -c --status
+          fetch https://registry.npmjs.org/pnpm/-/pnpm-10.6.1.tgz pnpm.tgz
+          test "$(openssl dgst -sha512 -binary pnpm.tgz | openssl base64 -A)" = 'QO4Jr0B/qfu1+/uOHLQPu3TArww+EOkiTXtTx2WFKGFbLJJFDnTPrZHjotyv485AUNgL2nHXV3VtLOK2YhPpow=='
+          base=https://binaries.prisma.sh/all_commits/173f8d54f8d52e692c7e27e72a88314ec7aeff60/debian-openssl-3.0.x
+          fetch "$base/schema-engine.gz" schema-engine.gz
+          fetch "$base/libquery_engine.so.node.gz" libquery_engine.so.node.gz
+          echo 'c2bd2a9ce3a88b7d4f5482fa425fd077e2b4fcc475fa5a19da460e66386acb56  schema-engine.gz' | sha256sum -c --status
+          echo '1329d224178982ccfcc9b6a9fbaa0a81a1d041f0fbad069961fdc5a29befb0f6  libquery_engine.so.node.gz' | sha256sum -c --status
+          gunzip schema-engine.gz libquery_engine.so.node.gz
+          echo '431f23f13da76244d6cffe1b7a8d80f544e0812eed009492cf545f220d88a4b2  schema-engine' | sha256sum -c --status
+          echo '656448b7ff0a0d90246ae18f74faeed627d77d6f7bb7cf100ba44bc45daafb5e  libquery_engine.so.node' | sha256sum -c --status
+          chmod 700 schema-engine
+          tar -xf node.tar.xz --no-same-owner
+          tar -xf pnpm.tgz --no-same-owner
+          bin="$tools/node-v22.23.4-linux-x64/bin"
+          test "$("$bin/node" --version)" = v22.23.4
+          echo 'PASS pinned tools'
+          cd "$GITHUB_WORKSPACE"
+          clean=(env -i HOME="$tools" PATH="$bin:/usr/bin:/bin" CI=true npm_config_ignore_pnpmfile=true npm_config_manage_package_manager_versions=false npm_config_registry=https://registry.npmjs.org/)
+          sudo -n unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs -- /bin/true
+          if ! "${clean[@]}" node "$tools/package/bin/pnpm.cjs" install --ignore-scripts --frozen-lockfile --reporter=append-only >"$tools/install.log" 2>&1; then
+            grep -Eo 'ERR_PNPM_[A-Z_]+' "$tools/install.log" | sort -u | head || true
+            echo 'FAIL install'
+            exit 1
+          fi
+          git diff --exit-code --quiet -- pnpm-lock.yaml package.json apps/*/package.json
+          echo 'PASS frozen install, scripts disabled'
+          sudo -n unshare --net -- /bin/bash -ceu '/usr/sbin/ip link set lo up; exec /usr/bin/setpriv "$@"' isolated --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs -- "${clean[@]}" bash --noprofile --norc .github/ci/build.sh

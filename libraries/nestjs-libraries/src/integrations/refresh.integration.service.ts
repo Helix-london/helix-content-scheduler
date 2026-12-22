@@ -139,7 +139,9 @@ export class RefreshIntegrationService {
 
       console.error(
         `Could not refresh ${integration.providerIdentifier} integration ${integration.id}`,
-        refreshError?.response?.data ||
+        integration.providerIdentifier === 'telegram'
+          ? 'Telegram refresh failed'
+          : refreshError?.response?.data ||
           refreshError?.message ||
           refreshError ||
           'no access token returned'
@@ -161,7 +163,9 @@ export class RefreshIntegrationService {
         await this._integrationService.informAboutRefreshError(
           integration.organizationId,
           integration,
-          socialProvider.refreshErrorMessage?.(refreshError) || cause
+          integration.providerIdentifier === 'telegram'
+            ? ''
+            : socialProvider.refreshErrorMessage?.(refreshError) || cause
         );
       }
 
@@ -183,6 +187,9 @@ export class RefreshIntegrationService {
         refresh.accessToken
       );
     } catch (err: any) {
+      if (integration.providerIdentifier === 'telegram') {
+        throw new Error('Telegram reconnection failed');
+      }
       console.error(
         `Could not reconnect ${integration.providerIdentifier} integration ${integration.id} after a successful token refresh`,
         err?.response?.data || err?.message || err

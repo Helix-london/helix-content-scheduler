@@ -33,7 +33,9 @@ export const setSentryUserContext = (params: {
 // A recorded query string can start with the parameter and can be encoded,
 // a token response is JSON, and JSON logged inside an object arrives escaped.
 const secretNames =
-  'access_token|refresh_token|client_secret|fb_exchange_token|input_token|hub\\.verify_token';
+  'telegram_token|telegram_bot_token|bot_token|access_token|refresh_token|client_secret|fb_exchange_token|input_token|hub\\.verify_token';
+// Bot credentials are in the URL path. Pairing words may arrive in query strings.
+const telegramSensitive = /(?:api(?:\.|%2e)telegram(?:\.|%2e)org|(?:\/|%2f|%252f)bot\d+(?::|%3a|%253a)|telegram(?:\/|%2f|%252f)updates(?:\?|%3f|%253f)|telegramPair:)/i;
 const secretParams = new RegExp(
   String.raw`((?:^|[?&\s/#;"]|%3[Ff]|%26)(?:${secretNames})(?:=|%3[Dd]))(?:[^&#\s"'%\\]|%(?!2[36])[0-9A-Fa-f]{2})*`,
   'gi'
@@ -60,18 +62,27 @@ export const scrubSecrets = <T>(
   budget = { left: 10000 }
 ): T => {
   if (--budget.left < 0) {
-    return value;
+    return '[Filtered]' as T;
   }
   if (typeof value === 'string') {
+    if (telegramSensitive.test(value)) {
+      return '[Filtered]' as T;
+    }
     return value
       .replace(secretParams, '$1[Filtered]')
       .replace(secretJson, '$1[Filtered]') as T;
   }
-  if (depth > 6 || !isPlain(value)) {
+  if (depth > 6 && value && typeof value === 'object') {
+    return '[Filtered]' as T;
+  }
+  if (!isPlain(value)) {
     return value;
   }
 
   const source = value as any;
+  if ((Array.isArray(source) ? source.length : Object.keys(source).length) > 500) {
+    return '[Filtered]' as T;
+  }
   const keys = Array.isArray(source)
     ? source.slice(0, 500).map((_, i) => i)
     : Object.keys(source).slice(0, 500);
@@ -88,9 +99,10 @@ export const scrubSecrets = <T>(
     const item = source[key];
     const scrubbed =
       typeof key === 'string' &&
-      secretKey.test(key) &&
-      (typeof item === 'string' || typeof item === 'number')
-        ? '[Filtered]'
+      secretKey.test(key)
+        ? (item && typeof item === 'object' && 'value' in item
+          ? { value: '[Filtered]' }
+          : '[Filtered]')
         : scrubSecrets(item, depth + 1, budget);
     if (scrubbed !== item) {
       copy = copy || (Array.isArray(source) ? [...source] : { ...source });
@@ -130,7 +142,7 @@ const asSent = (value: any) =>
 
 const scrubbedLog = (log: any) => {
   try {
-    return scrubSecrets({
+    return scrubbed({
       ...log,
       // Sentry.logger.fmt gives a String object, sent as its text
       ...(log.message && typeof log.message === 'object'
@@ -151,23 +163,33 @@ const scrubbedLog = (log: any) => {
         : {}),
     });
   } catch (err) {
-    return log;
+    return null;
   }
 };
 
-// a scrub that fails must never drop what Sentry was about to send
-const scrubbed = <T>(value: T): T => {
+// Never fall back to a raw event after scrubbing fails.
+const scrubbed = <T>(value: T): T | null => {
   try {
-    return scrubSecrets(value);
+    const clean = scrubSecrets(value);
+    if (value && typeof value === 'object' && (!clean || typeof clean !== 'object')) {
+      return null;
+    }
+    // Dropped objects or spans may exceed the traversal budget. Fail closed.
+    const serialized = JSON.stringify(clean);
+    if (serialized && (telegramSensitive.test(serialized) ||
+      /"(?:telegram_token|telegram_bot_token|bot_token)"\s*:\s*(?!"\[Filtered\]"|\{"value":"\[Filtered\]"\})/i.test(serialized))) {
+      return null;
+    }
+    return clean;
   } catch (err) {
-    return value;
+    return null;
   }
 };
 
 // the hooks every recorded url, log and event goes through before sending
 export const sentryScrubHooks = {
   beforeBreadcrumb: (breadcrumb: any) => scrubbed(breadcrumb),
-  beforeSendSpan: (span: any) => scrubbed(span),
+  beforeSendSpan: (span: any) => scrubbed(span) ?? { description: '[Filtered]' },
   beforeSend: (event: any) => scrubbed(event),
   beforeSendTransaction: (event: any) => scrubbed(event),
   beforeSendLog: (log: any) => scrubbedLog(log),

@@ -123,11 +123,12 @@ export class IntegrationService {
     rootInternalId?: string,
     expectedRootInternalId?: string | null
   ) {
-    const uploadedPicture = picture
+    // Never forward Telegram file URLs to avatar storage, even on refresh.
+    const uploadedPicture = provider !== 'telegram' && picture
       ? picture?.indexOf('imagedelivery.net') > -1
         ? picture
         : await this.storage.uploadSimple(picture).catch((err) => {
-            console.log('Failed to upload profile picture:', picture, err);
+            console.warn('Profile picture upload failed');
             return undefined;
           })
       : undefined;
@@ -433,6 +434,9 @@ export class IntegrationService {
     integration: Integration,
     err = ''
   ) {
+    if (integration.providerIdentifier === 'telegram') {
+      err = '';
+    }
     await this._notificationService.inAppNotification(
       orgId,
       `Could not refresh your ${integration.providerIdentifier} channel`,
