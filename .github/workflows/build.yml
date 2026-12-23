@@ -25,7 +25,7 @@ jobs:
           test "$(git ls-files -- '.npmrc' '**/.npmrc' '.pnpmfile.*' '**/.pnpmfile.*')" = .npmrc
           echo "b3edf07c823ee18f115df593f1efb44dbe02ef06e1325583d9fc21c050dde08f  .npmrc" | sha256sum -c --status
           echo "dd5e467db993a169c50c736f05298792773a9fe1d9f85a3f22ba602b30075ab5  pnpm-workspace.yaml" | sha256sum -c --status
-          echo "e6a117b6db33fe7df4cca296290e8fec74ed2011ae9e5c1d6f685d8d6d17472d  pnpm-lock.yaml" | sha256sum -c --status
+          echo "de2340a77789d6dee190cffe706d47b618c8ff64a42ada6365c3d216bea44543  pnpm-lock.yaml" | sha256sum -c --status
           # Refresh these hashes only after reviewing the registry, lock sources and integrity.
           tools=$(mktemp -d "$RUNNER_TEMP/approved.XXXXXXXX")
           cd "$tools"
