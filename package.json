@@ -158,7 +158,7 @@
     "googleapis": "^137.1.0",
     "hot-reload-extension-vite": "^1.0.13",
     "i18n-iso-countries": "^7.14.0",
-    "i18next": "^25.2.1",
+    "i18next": "26.3.4",
     "i18next-browser-languagedetector": "^8.1.0",
     "i18next-resources-to-backend": "^1.2.1",
     "image-to-pdf": "^3.0.2",
@@ -282,7 +282,9 @@
   },
   "pnpm": {
     "patchedDependencies": {
-      "query-string@7.1.3": "patches/query-string@7.1.3.patch"
+      "query-string@7.1.3": "patches/query-string@7.1.3.patch",
+      "@ai-sdk/ui-utils@1.2.11": "patches/ai-sdk-ui-utils-1.2.11.patch",
+      "domutils@4.1.0": "patches/domutils-4.1.0.patch"
     },
     "overrides": {
       "domutils@3": "4.1.0",
@@ -309,11 +311,11 @@
       "js-yaml@5": "5.4.1",
       "fast-copy@3": "3.1.0",
       "pbkdf2@3": "3.1.7",
-      "postcss-selector-parser@6": "6.1.5",
+      "postcss-selector-parser@6": "6.1.6",
       "qs@6": "6.16.1",
       "follow-redirects@1": "1.16.2",
-      "@hono/node-server@1": "1.19.18",
-      "hono@4": "4.13.16",
+      "@hono/node-server@1": "2.1.6",
+      "hono@4": "4.13.26",
       "ws@8": "8.23.0",
       "ws@7": "7.5.14",
       "terser@5": "5.51.3",
@@ -338,7 +340,17 @@
       "@walletconnect/universal-provider>lodash": "^4.18.1",
       "engine.io-client>ws": "^8.22.0",
       "request>form-data": "^2.5.6",
-      "viem>ws": "^8.22.0"
+      "viem>ws": "^8.22.0",
+      "css-what@6": "8.1.0",
+      "minimatch@9": "11.0.10",
+      "minimatch@10": "11.0.10",
+      "glob@10": "14.0.6",
+      "glob@13": "14.0.6",
+      "katex@0.16": "0.18.2",
+      "esbuild@0.27": "0.28.2",
+      "ibm-cloud-sdk-core@5": "5.9.8",
+      "@ai-sdk/provider-utils@2": "3.0.37",
+      "jayson@4": "5.1.0"
     },
     "onlyBuiltDependencies": [
       "bcrypt"

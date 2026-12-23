@@ -1,0 +1,17 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1653,3 +1653,3 @@
+     // should never be used directly
+-    [import_provider_utils4.validatorSymbol]: true,
++    [Symbol.for("vercel.ai.validator")]: true,
+     jsonSchema: jsonSchema2,
+diff --git a/dist/index.mjs b/dist/index.mjs
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -1566,4 +1566,3 @@
+ // src/schema.ts
+-import { validatorSymbol } from "@ai-sdk/provider-utils";
++const validatorSymbol = Symbol.for("vercel.ai.validator");
+-
+ // src/zod-schema.ts
