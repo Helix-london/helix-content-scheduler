@@ -1,3 +1,4 @@
+import { numericProviderId, publicRequest } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -663,9 +664,12 @@ export class InstagramProvider
     data: { pageId: string; id: string }
   ) {
     const [accessToken, userToken] = token.split('___');
+    const pageId = numericProviderId(data.pageId);
+    const profileId = numericProviderId(data.id);
     const { access_token, ...all } = await (
-      await fetch(
-        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${data.pageId}?fields=access_token,name,picture.type(large)&access_token=${accessToken}`
+      await publicRequest(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${pageId}?fields=access_token,name,picture.type(large)`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
       )
     ).json();
 
@@ -676,8 +680,9 @@ export class InstagramProvider
     }
 
     const { id, name, profile_picture_url, username } = await (
-      await fetch(
-        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${data.id}?fields=username,name,profile_picture_url&access_token=${accessToken}`
+      await publicRequest(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${profileId}?fields=username,name,profile_picture_url`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
       )
     ).json();
 

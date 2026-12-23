@@ -38,6 +38,16 @@ import {
 
 dayjs.extend(utc);
 
+function isDeliveryImage(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.origin === 'https://imagedelivery.net' &&
+      !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 @Injectable()
 export class IntegrationService {
   private storage = UploadFactory.createStorage();
@@ -125,7 +135,7 @@ export class IntegrationService {
   ) {
     // Never forward Telegram file URLs to avatar storage, even on refresh.
     const uploadedPicture = provider !== 'telegram' && picture
-      ? picture?.indexOf('imagedelivery.net') > -1
+      ? isDeliveryImage(picture)
         ? picture
         : await this.storage.uploadSimple(picture).catch((err) => {
             console.warn('Profile picture upload failed');

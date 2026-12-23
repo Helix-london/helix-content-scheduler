@@ -17,7 +17,7 @@ import { isPlainObject } from 'lodash';
 // import FormData from 'form-data';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { publicRequest, serviceEndpoint } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import { string } from 'yup';
 
 const WORDPRESS_USER_AGENT = 'Postiz/1.0 (+https://postiz.com)';
@@ -125,13 +125,11 @@ export class WordpressProvider
     // return a specific message instead of throwing a generic error.
     let response: Response;
     try {
-      response = await fetch(`${domain}/wp-json/wp/v2/users/me`, {
+      response = await publicRequest(serviceEndpoint(domain, '/wp-json/wp/v2/users/me'), {
         headers: {
           Authorization: `Basic ${auth}`,
           'User-Agent': WORDPRESS_USER_AGENT,
         },
-        // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-        dispatcher: getSsrfSafeDispatcher(),
       });
     } catch (err) {
       // DNS failure, connection refused, TLS error, site unreachable, etc.
@@ -143,26 +141,9 @@ export class WordpressProvider
     // strips the Authorization header or locks down the REST API. We don't try
     // to work around that - surface a distinct, actionable message instead.
     if (!response.ok) {
-      // Log what WordPress actually returned (REST errors carry a `code` and
-      // `message`) so failures can be diagnosed without guessing.
-      const errorBody = await response.text().catch(() => '');
-      let wpCode = '';
-      let wpMessage = '';
-      try {
-        const parsed = JSON.parse(errorBody);
-        wpCode = parsed?.code || '';
-        wpMessage = parsed?.message || '';
-      } catch (err) {
-        // Non-JSON error body (e.g. an HTML page from a security plugin).
-      }
-      console.log(
-        `WordPress auth failed for ${domain} (HTTP ${response.status})`,
-        JSON.stringify({
-          code: wpCode,
-          message: wpMessage,
-          ...(wpCode ? {} : { body: errorBody.slice(0, 500) }),
-        })
-      );
+      // Do not log remote response bodies or authentication details.
+      console.warn('WordPress authentication failed', response.status);
+      await response.body?.cancel().catch(() => undefined);
 
       if (response.status === 401 || response.status === 403) {
         return 'WordPress rejected the login. A security plugin or server setting may be blocking the REST API or stripping the Authorization header, or the username / Application Password is incorrect.';
@@ -224,13 +205,11 @@ export class WordpressProvider
       'base64'
     );
 
-    const response = await fetch(`${body.domain}${path}`, {
+    const response = await publicRequest(serviceEndpoint(body.domain, path), {
       headers: {
         Authorization: `Basic ${auth}`,
         'User-Agent': WORDPRESS_USER_AGENT,
       },
-      // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-      dispatcher: getSsrfSafeDispatcher(),
     });
 
     return response.json();
@@ -337,7 +316,7 @@ export class WordpressProvider
       ).then((r) => r.blob());
 
       const mediaResponse = await (
-        await this.fetch(`${body.domain}/wp-json/wp/v2/media`, {
+        await this.fetch(serviceEndpoint(body.domain, '/wp-json/wp/v2/media'), {
           method: 'POST',
           headers: {
             Authorization: `Basic ${auth}`,
@@ -362,7 +341,7 @@ export class WordpressProvider
       .filter((tag) => !isNaN(tag));
 
     const submit = await (
-      await this.fetch(`${body.domain}/wp-json/wp/v2/${type}`, {
+      await this.fetch(serviceEndpoint(body.domain, `/wp-json/wp/v2/${encodeURIComponent(type)}`), {
         headers: {
           Authorization: `Basic ${auth}`,
           'Content-Type': 'application/json',

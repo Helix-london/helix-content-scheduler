@@ -17,7 +17,7 @@ import {
   OnlyURL, UpdateDto, WebhooksDto
 } from '@gitroom/nestjs-libraries/dtos/webhooks/webhooks.dto';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { publicRequest } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 
 @ApiTags('Webhooks')
 @Controller('/webhooks')
@@ -57,17 +57,15 @@ export class WebhookController {
   @Post('/send')
   async sendWebhook(@Body() body: any, @Query() query: OnlyURL) {
     try {
-      await fetch(query.url, {
+      const response = await publicRequest(query.url, {
         method: 'POST',
         body: JSON.stringify(body),
         headers: { 'Content-Type': 'application/json' },
-        // @ts-ignore — undici option, not in lib.dom fetch types
-        dispatcher: getSsrfSafeDispatcher(),
       });
-    } catch (err) {
-      /** sent **/
+      await response.body?.cancel();
+      return { send: response.ok };
+    } catch {
+      return { send: false };
     }
-
-    return { send: true };
   }
 }

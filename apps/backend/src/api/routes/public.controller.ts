@@ -24,7 +24,7 @@ import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions
 import { Readable, pipeline } from 'stream';
 import { promisify } from 'util';
 import { OnlyURL } from '@gitroom/nestjs-libraries/dtos/webhooks/webhooks.dto';
-import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
+import { checkedPublicUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
@@ -102,10 +102,7 @@ export class PublicController {
         .json(await this._automationService.processWebhook(platform, payload));
     } catch (err) {
       // the platform delivers the events again
-      console.error(
-        `[automations] could not queue a webhook of ${platform}:`,
-        (err as Error)?.message
-      );
+      console.error('[automations] could not queue a webhook');
       return res.status(500).send();
     }
   }
@@ -240,11 +237,10 @@ export class PublicController {
     let currentUrl = url;
     let r: globalThis.Response | undefined;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (!(await isSafePublicHttpsUrl(currentUrl))) {
-        return res.status(400).send('Blocked URL');
-      }
+      const target = await checkedPublicUrl(currentUrl).catch(() => null);
+      if (!target) return res.status(400).send('Blocked URL');
 
-      r = await fetch(currentUrl, {
+      r = await fetch(target, {
         signal: ac.signal,
         redirect: 'manual',
         // @ts-ignore — undici option, not in lib.dom fetch types
@@ -252,6 +248,7 @@ export class PublicController {
       });
 
       if (r.status >= 300 && r.status < 400) {
+        await r.body?.cancel();
         const location = r.headers.get('location');
         if (!location) {
           return res.status(502).send('Redirect without Location');

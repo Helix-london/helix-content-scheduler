@@ -30,6 +30,14 @@ dayjs.extend(weekOfYear);
 dayjs.extend(isSameOrAfter);
 dayjs.extend(utc);
 
+const entities: Record<string, string> = {
+  gt: '>', lt: '<', amp: '&', nbsp: ' ', quot: '"', '#39': "'",
+};
+const decodeOnce = (text: string) =>
+  text.replace(/&(gt|lt|amp|nbsp|quot|#39);/gi, (_, name) =>
+    entities[name.toLowerCase()]
+  );
+
 @Injectable()
 export class PostsRepository {
   constructor(
@@ -462,13 +470,7 @@ export class PostsRepository {
       .replace(/>/g, '&gt;');
     // drops matches that only hit the HTML markup of the content
     const isMatch = (p: { content?: string | null }) =>
-      striptags(p.content || '')
-        .replace(/&gt;/gi, '>')
-        .replace(/&lt;/gi, '<')
-        .replace(/&amp;/gi, '&')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/&quot;/gi, '"')
-        .replace(/&#39;/gi, "'")
+      decodeOnce(striptags(p.content || ''))
         .toLowerCase()
         .includes(keywords);
 

@@ -116,10 +116,21 @@ export class ThirdPartyController {
       throw new HttpException('Invalid identifier', 400);
     }
 
-    return thirdPartyInstance?.instance?.[functionName](
-      AuthService.fixedDecryption(thirdParty.apiKey),
-      data
-    );
+    const instance = thirdPartyInstance.instance;
+    if (thirdParty.identifier === 'heygen') {
+      switch (functionName) {
+        case 'avatars':
+          return instance.avatars!(AuthService.fixedDecryption(thirdParty.apiKey));
+        case 'voices':
+          return instance.voices!(AuthService.fixedDecryption(thirdParty.apiKey));
+        case 'generateVoice':
+          return instance.generateVoice!(AuthService.fixedDecryption(thirdParty.apiKey), data);
+      }
+    }
+    if (thirdParty.identifier === 'reelfarm' && functionName === 'listMedia') {
+      return instance.listMedia!(AuthService.fixedDecryption(thirdParty.apiKey), data);
+    }
+    throw new HttpException('Unsupported integration function', 400);
   }
 
   @Post('/:id/import')

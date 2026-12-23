@@ -1,3 +1,4 @@
+import { publicRequest, serviceEndpoint } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -158,9 +159,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
   }) {
     const body = JSON.parse(Buffer.from(params.code, 'base64').toString());
 
-    const load = await fetch(body.service + '/api/v3/user/login', {
-      // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-      dispatcher: getSsrfSafeDispatcher(),
+    const load = await publicRequest(serviceEndpoint(body.service, '/api/v3/user/login'), {
       body: JSON.stringify({
         username_or_email: body.identifier,
         password: body.password,
@@ -179,9 +178,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
 
     try {
       const user = await (
-        await fetch(body.service + `/api/v3/user?username=${body.identifier}`, {
-          // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-          dispatcher: getSsrfSafeDispatcher(),
+        await publicRequest(serviceEndpoint(body.service, `/api/v3/user?username=${encodeURIComponent(body.identifier)}`), {
           headers: {
             Authorization: `Bearer ${jwt}`,
           },

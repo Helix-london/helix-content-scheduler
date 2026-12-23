@@ -1,6 +1,7 @@
 import { IUploadProvider, UploadedStream } from './upload.interface';
-import { createWriteStream, mkdirSync, unlink, writeFileSync } from 'fs';
-import { resolve, sep } from 'path';
+import { createWriteStream, mkdirSync, writeFileSync } from 'fs';
+import { realpath, lstat, unlink } from 'fs/promises';
+import { relative, resolve, sep } from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
@@ -138,29 +139,21 @@ export class LocalStorage implements IUploadProvider {
     }
   }
 
-  // Accepts either the public URL or the filesystem path. Callers can pass a
-  // stored media name or path, so only a file inside the upload directory is
-  // ever deleted: resolve() collapses any `..` segments before the comparison
+  // Accept only upload keys with the layout produced by newFilePath.
   async removeFile(filePath: string): Promise<void> {
-    const publicPrefix = process.env.FRONTEND_URL + '/uploads';
-    const base = resolve(String(this.uploadDirectory));
-    const localPath = resolve(
-      filePath.startsWith(publicPrefix)
-        ? this.uploadDirectory + filePath.slice(publicPrefix.length)
-        : filePath
-    );
-    if (!localPath.startsWith(base + sep)) {
-      throw new Error('Unsafe file path');
-    }
-    // Logic to remove the file from the filesystem goes here
-    return new Promise((resolve, reject) => {
-      unlink(localPath, (err) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve();
-        }
-      });
-    });
+    const prefix = process.env.FRONTEND_URL + '/uploads/';
+    const base = resolve(this.uploadDirectory);
+    const key = filePath.startsWith(prefix)
+      ? filePath.slice(prefix.length)
+      : relative(base, resolve(filePath)).split(sep).join('/');
+    const parts = /^(\d{4})\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/([a-f0-9]{32,64}\.[a-z0-9]{1,12})$/.exec(key);
+    if (!parts || parts[0] !== key) throw new Error('Unsafe file path');
+    const [, year, month, day, filename] = parts;
+    const root = await realpath(base);
+    const dir = resolve(root, year, month, day);
+    if (await realpath(dir) !== dir) throw new Error('Unsafe file path');
+    const target = resolve(dir, filename);
+    if (!(await lstat(target)).isFile()) throw new Error('Unsafe file path');
+    await unlink(target);
   }
 }

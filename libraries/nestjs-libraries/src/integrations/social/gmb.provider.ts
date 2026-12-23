@@ -1,3 +1,4 @@
+import { numericProviderId, publicRequest } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -348,8 +349,12 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     // data.id is the full resource path: accounts/{accountId}/locations/{locationId}
     // data.locationName is the v1 API format: locations/{locationId}
     // Fetch location details using the v1 API format
-    const locationResponse = await fetch(
-      `https://mybusinessbusinessinformation.googleapis.com/v1/${data.locationName}?readMask=name,title,storefrontAddress,metadata`,
+    const match = typeof data.locationName === 'string'
+      ? /^locations\/([0-9]{1,32})$/.exec(data.locationName)
+      : null;
+    const locationId = numericProviderId(match?.[1]);
+    const locationResponse = await publicRequest(
+      `https://mybusinessbusinessinformation.googleapis.com/v1/locations/${locationId}?readMask=name,title,storefrontAddress,metadata`,
       {
         headers: {
           Authorization: `Bearer ${accessToken}`,
@@ -361,8 +366,8 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     // Try to get profile photo
     let photoUrl = '';
     try {
-      const mediaResponse = await fetch(
-        `https://mybusinessbusinessinformation.googleapis.com/v1/${data.locationName}/media`,
+      const mediaResponse = await publicRequest(
+        `https://mybusinessbusinessinformation.googleapis.com/v1/locations/${locationId}/media`,
         {
           headers: {
             Authorization: `Bearer ${accessToken}`,

@@ -1,6 +1,14 @@
 import striptags from 'striptags';
 import { parseFragment, serialize } from 'parse5';
 
+const entities: Record<string, string> = {
+  gt: '>', lt: '<', amp: '&', nbsp: ' ', quot: '"', '#39': "'",
+};
+const decodeOnce = (text: string) =>
+  text.replace(/&(gt|lt|amp|nbsp|quot|#39);/gi, (_, name) =>
+    entities[name.toLowerCase()]
+  );
+
 const bold = {
   a: '𝗮',
   b: '𝗯',
@@ -179,13 +187,7 @@ export const stripHtmlValidation = (
           .replace(/<br[^>]*>/gi, '\n');
 
   if (type === 'none') {
-    return striptags(value)
-      .replace(/&gt;/gi, '>')
-      .replace(/&lt;/gi, '<')
-      .replace(/&amp;/gi, '&')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'");
+    return decodeOnce(striptags(value));
   }
 
   if (type === 'html') {
@@ -207,26 +209,16 @@ export const stripHtmlValidation = (
       'br',
       ...(inlineImages ? ['img'] : []),
       ]
-    )
-      .replace(/&gt;/gi, '>')
-      .replace(/&lt;/gi, '<')
-      .replace(/&amp;/gi, '&')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;/gi, "'");
+    );
   }
 
   if (type === 'markdown') {
-    return striptags(
+    return decodeOnce(striptags(
       convertMention(
         value
           .replace(/<h1[^>]*>([.\s\S]*?)<\/h1>/g, (match, p1) => {
             return `<h1># ${p1}</h1>\n`;
           })
-          .replace(/&amp;/gi, '&')
-          .replace(/&nbsp;/gi, ' ')
-          .replace(/&quot;/gi, '"')
-          .replace(/&#39;/gi, "'")
           .replace(/<h2[^>]*>([.\s\S]*?)<\/h2>/g, (match, p1) => {
             return `<h2>## ${p1}</h2>\n`;
           })
@@ -253,9 +245,7 @@ export const stripHtmlValidation = (
           ),
         convertMentionFunction
       )
-    )
-      .replace(/&gt;/gi, '>')
-      .replace(/&lt;/gi, '<');
+    ));
   }
 
   if (!/<p[\s>]/i.test(value) && !none) {
@@ -263,16 +253,12 @@ export const stripHtmlValidation = (
   }
 
   const html = (value || '')
-    .replace(/&amp;/gi, '&')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
     .replace(/^<p[^>]*>/i, '')
     .replace(/<p[^>]*>/gi, '\n')
     .replace(/<\/p>/gi, '');
 
   if (none) {
-    return striptags(html).replace(/&gt;/gi, '>').replace(/&lt;/gi, '<');
+    return decodeOnce(striptags(html));
   }
 
   if (replaceBold) {
@@ -294,9 +280,7 @@ export const stripHtmlValidation = (
       convertMentionFunction
     );
 
-    return striptags(processedHtml)
-      .replace(/&gt;/gi, '>')
-      .replace(/&lt;/gi, '<')
+    return decodeOnce(striptags(processedHtml))
       .replace(/&𝗹𝘁;/gi, '<')
       .replace(/&𝗴𝘁;/gi, '>')
       .replace(/&g̲t̲;/gi, '>')
@@ -304,9 +288,7 @@ export const stripHtmlValidation = (
   }
 
   // Strip all other tags
-  return striptags(html, ['ul', 'li', 'h1', 'h2', 'h3'])
-    .replace(/&gt;/gi, '>')
-    .replace(/&lt;/gi, '<');
+  return decodeOnce(striptags(html, ['ul', 'li', 'h1', 'h2', 'h3']));
 };
 
 // keeps only an http(s) src and the alt of a picture, a value holding a quote

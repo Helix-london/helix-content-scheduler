@@ -11,6 +11,22 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { MediaBox } from '@gitroom/frontend/components/media/media.component';
 const postUrlEmitter = new EventEmitter();
 
+function safeThumbnail(value?: string | null): string | undefined {
+  if (!value || /[\x00-\x20\\]/.test(value)) return undefined;
+  if (value.startsWith('/') && !value.startsWith('//')) return value;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password) {
+      return url.href;
+    }
+    if (typeof window !== 'undefined' && url.origin === window.location.origin &&
+        (url.protocol === 'blob:' || url.protocol === 'http:')) return url.href;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export const MediaSettingsLayout = () => {
   const [showPostSelector, setShowPostSelector] = useState(false);
   const [media, setMedia] = useState(undefined);
@@ -321,6 +337,7 @@ export const MediaComponentInner: FC<{
   const [thumbnail, setThumbnail] = useState<string | null>(
     props.media?.thumbnail || null
   );
+  const previewSrc = safeThumbnail(newThumbnail || thumbnail);
   const [thumbnailTimestamp, setThumbnailTimestamp] = useState<number | null>(
     props.media?.thumbnailTimestamp || null
   );
@@ -387,9 +404,10 @@ export const MediaComponentInner: FC<{
               <div className="flex flex-col">
                 <div className="flex flex-col space-y-2">
                   <span className="text-sm text-textColor">Thumbnail:</span>
-                  {(newThumbnail || thumbnail) && (
+                  {previewSrc && (
                     <img
-                      src={newThumbnail || thumbnail}
+                      src={previewSrc}
+                      referrerPolicy="no-referrer"
                       alt="Current thumbnail"
                       className="max-w-full max-h-[500px] object-contain rounded-lg border border-tableBorder"
                     />

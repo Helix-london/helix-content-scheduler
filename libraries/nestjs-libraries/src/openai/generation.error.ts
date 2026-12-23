@@ -1,7 +1,13 @@
 import { HttpException } from '@nestjs/common';
 
 // e.g. "400 Your request was rejected by the safety system, safety_violations=[sexual]"
-const SAFETY_VIOLATIONS_REGEX = /safety_violations=\[([^\]]*)\]/i;
+function safetyCategories(message: string): string {
+  const marker = /safety_violations=\[/i.exec(message);
+  if (!marker) return '';
+  const start = marker.index + marker[0].length;
+  const end = message.indexOf(']', start);
+  return end < 0 || end - start > 256 ? '' : message.slice(start, end).trim();
+}
 
 // Match genuine content-safety rejections by message, NOT by a bare 400 status:
 // a 400 can just as easily be an invalid-parameter error, which must not be
@@ -28,7 +34,7 @@ export function generationError(err: any): HttpException {
     err?.error?.message || err?.message || String(err || '');
 
   if (SAFETY_MESSAGE_REGEX.test(message)) {
-    const categories = message.match(SAFETY_VIOLATIONS_REGEX)?.[1]?.trim();
+    const categories = safetyCategories(message);
     const detail = categories ? ` Flagged categories: ${categories}.` : '';
     return new HttpException(
       `Your request was rejected by the AI safety system.${detail} Please adjust your prompt and try again.`,

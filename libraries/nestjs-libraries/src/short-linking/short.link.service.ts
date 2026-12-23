@@ -57,10 +57,9 @@ export class ShortLinkService {
     }
 
     const messages = messagesList.map((text) => {
-      return text
-        .replace(/&amp;/g, '&')
-        .replace(/&quest;/g, '?')
-        .replace(/&num;/g, '#');
+      return text.replace(/&(amp|quest|num);/g, (_, name) =>
+        name === 'amp' ? '&' : name === 'quest' ? '?' : '#'
+      );
     });
 
     const urlRegex =

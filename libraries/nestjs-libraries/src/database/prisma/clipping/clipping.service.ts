@@ -115,7 +115,7 @@ export class ClippingService {
       try {
         await this.storage.removeFile(key);
       } catch (err) {
-        console.error(`Could not remove clipping file ${key}:`, err);
+        console.error('Could not remove clipping file');
       }
     }
   }
@@ -1037,7 +1037,7 @@ export class ClippingService {
     }
 
     if (!customer) {
-      console.error(`Clipping ${clippingId} failed:`, error);
+      console.error('Clipping failed');
     }
 
     const keys = this.keys(clippingId);

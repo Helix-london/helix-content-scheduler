@@ -1,3 +1,4 @@
+import { numericProviderId, publicRequest } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -192,14 +193,14 @@ export class LinkedinPageProvider
   }
 
   async fetchPageInformation(accessToken: string, params: { page: string }) {
-    const pageId = params.page;
+    const pageId = numericProviderId(params.page);
     // it goes into the url path: anything but an organization id (e.g.
     // "../me") makes LinkedIn answer with another kind of id
     if (!this.isPageId(String(pageId))) {
       throw new Error('Invalid LinkedIn page');
     }
     const data = await (
-      await fetch(
+      await publicRequest(
         `https://api.linkedin.com/v2/organizations/${pageId}?projection=(id,localizedName,vanityName,logoV2(original~:playableStreams))`,
         {
           headers: {

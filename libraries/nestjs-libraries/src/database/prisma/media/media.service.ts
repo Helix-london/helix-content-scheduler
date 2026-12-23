@@ -21,7 +21,7 @@ import { MediaProcessorJob } from '@gitroom/nestjs-libraries/upload/media.proces
 import { extname } from 'path';
 import { randomBytes } from 'crypto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { publicResource } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import {
   getMaxSize,
   uploadStreamToStorage,
@@ -136,10 +136,7 @@ export class MediaService {
   async uploadFromUrl(org: string, url: string, adjust?: boolean) {
     let response: globalThis.Response;
     try {
-      response = await fetch(url, {
-        // @ts-ignore — undici option, not in lib.dom fetch types
-        dispatcher: getSsrfSafeDispatcher(),
-      });
+      response = await publicResource(url);
     } catch (err) {
       // Network-level failure (DNS, connection refused, SSRF block, etc.) —
       // fetch rejects rather than returning a non-ok response. Keep the real
@@ -671,18 +668,17 @@ export class MediaService {
       throw new Error(`Video with identifier ${identifier} not found`);
     }
 
-    // @ts-ignore
-    const functionToCall = video.instance[functionName];
+    const instance = video.instance as typeof video.instance & {
+      loadVoices?: (input: unknown) => Promise<unknown>;
+    };
     if (
-      typeof functionToCall !== 'function' ||
-      this._videoManager.checkAvailableVideoFunction(functionToCall)
+      identifier !== 'image-text-slides' ||
+      functionName !== 'loadVoices' ||
+      typeof instance.loadVoices !== 'function' ||
+      this._videoManager.checkAvailableVideoFunction(instance.loadVoices)
     ) {
-      throw new HttpException(
-        `Function ${functionName} not found on video instance`,
-        400
-      );
+      throw new HttpException('Unsupported video function', 400);
     }
-
-    return functionToCall(body);
+    return instance.loadVoices(body);
   }
 }

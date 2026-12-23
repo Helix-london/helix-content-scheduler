@@ -10,8 +10,8 @@ import { ApplicationFailure } from '@temporalio/activity';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import {
   getSsrfSafeAxios,
-  getSsrfSafeDispatcher,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { publicRequest, publicResource } from '@gitroom/nestjs-libraries/dtos/webhooks/public.request';
 import sharp from 'sharp';
 import { createReadStream, readFileSync, statSync } from 'fs';
 import { resolve, sep } from 'path';
@@ -348,22 +348,15 @@ export abstract class SocialAbstract {
     }
 
     try {
-      return (
-        // the media path is user-influenced, so it goes through the same
-        // SSRF-safe client as every other outbound media read
-        await this.getSsrfSafeAxios()({
-          url: path,
-          method: 'GET',
-          responseType: 'arraybuffer',
-          // Same stall as the ranged reads: headers arrive fast and the body
-          // then stops, and without a deadline the read never settles and
-          // holds the activity's worker slot. Images are a few MB and arrive
-          // in about a second.
-          signal: AbortSignal.timeout(MEDIA_READ_TIMEOUT),
-        })
-      ).data;
+      const response = await publicResource(path, {
+        signal: AbortSignal.timeout(MEDIA_READ_TIMEOUT),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error('Media read failed');
+      }
+      return Buffer.from(await response.arrayBuffer());
     } catch (err: any) {
-      // axios reports an aborted signal as a canceled request
       if (err?.code !== 'ERR_CANCELED' && !isReadTimeout(err)) {
         throw err;
       }
@@ -390,11 +383,10 @@ export abstract class SocialAbstract {
       // so content-length matches the bytes a later GET actually streams
       // (fetch transparently decompresses encoded bodies).
       setHeartbeatDetails(`media size ${stripQuery(path)}`);
-      const head = await fetch(path, {
+      const head = await publicResource(path, {
         method: 'HEAD',
         headers: { 'accept-encoding': 'identity' },
-        dispatcher: getSsrfSafeDispatcher(),
-      } as any);
+      });
       const length = Number(head.headers.get('content-length'));
       // A failed HEAD can still carry a content-length (of the error body),
       // and a zero/NaN size would poison chunk-count math downstream.
@@ -448,12 +440,11 @@ export abstract class SocialAbstract {
         `media chunk ${start}-${end} ${stripQuery(path)}`
       );
       try {
-        const response = await fetch(path, {
+        const response = await publicResource(path, {
           headers: {
             Range: `bytes=${start}-${end}`,
             'accept-encoding': 'identity',
           },
-          dispatcher: getSsrfSafeDispatcher(),
           // The store answers the headers in well under a second and then
           // stops mid-body. Without a deadline that read never settles, and
           // the activity keeps its worker slot until the process restarts: a
@@ -461,7 +452,7 @@ export abstract class SocialAbstract {
           // stop the function, which nothing here subscribes to cancellation
           // to notice. Healthy reads of these chunk sizes finish in under 2s.
           signal: AbortSignal.timeout(MEDIA_READ_TIMEOUT),
-        } as any);
+        });
         // Anything but 206 means the server ignored the Range header: buffering
         // response.body here would silently load the whole file into memory and
         // upload corrupted chunks.
@@ -522,10 +513,9 @@ export abstract class SocialAbstract {
 
     // identity encoding so the streamed byte count matches the size mediaSize
     // reported - a decompressed body would overflow any declared length.
-    const response = await fetch(path, {
+    const response = await publicResource(path, {
       headers: { 'accept-encoding': 'identity' },
-      dispatcher: getSsrfSafeDispatcher(),
-    } as any);
+    });
 
     if (!response.ok || !response.body) {
       throw new BadBody(
@@ -677,11 +667,7 @@ export abstract class SocialAbstract {
     // providers carry access_token there and details are stored by Temporal.
     setHeartbeatDetails(`fetch ${stripQuery(url)}`);
 
-    const request = await fetch(url, {
-      ...options,
-      // @ts-ignore - undici-only option, not in the lib.dom RequestInit type
-      dispatcher: (options as any).dispatcher ?? getSsrfSafeDispatcher(),
-    });
+    const request = await publicRequest(url, options);
 
     if (request.status === 200 || request.status === 201) {
       return request;
