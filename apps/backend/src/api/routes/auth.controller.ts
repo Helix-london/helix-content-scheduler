@@ -123,8 +123,10 @@ export class AuthController {
       response.status(200).json({
         register: true,
       });
-    } catch (e: any) {
-      response.status(400).type('text/plain').send(e.message);
+    } catch {
+      response.status(400).type('text/plain').send(
+        'Unable to register. Please check your details and try again.'
+      );
     }
   }
 
@@ -187,8 +189,10 @@ export class AuthController {
       response.status(200).json({
         login: true,
       });
-    } catch (e: any) {
-      response.status(400).type('text/plain').send(e.message);
+    } catch {
+      response.status(400).type('text/plain').send(
+        'Unable to sign in. Please check your details and try again.'
+      );
     }
   }
 
@@ -236,13 +240,10 @@ export class AuthController {
     const state = `login-${makeSecureId(16)}`;
     response.cookie('oauth_state', state, {
       domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
-      ...(!process.env.NOT_SECURED
-        ? {
-            secure: true,
-            httpOnly: true,
-            sameSite: 'none',
-          }
-        : {}),
+      // OAuth state must stay protected even on installations using NOT_SECURED.
+      secure: true,
+      httpOnly: true,
+      sameSite: 'none',
       expires: new Date(Date.now() + 1000 * 60 * 10),
     });
 

@@ -168,9 +168,9 @@ export async function prepareUploadParts(req: Request, res: Response) {
 
       // @ts-ignore
       response.presignedUrls[part.number] = url;
-    } catch (err) {
-      console.log('Error', err);
-      return res.status(500).json(err);
+    } catch {
+      console.error('Storage failed to prepare upload parts.');
+      return res.status(500).json({ message: 'Unable to prepare upload parts.' });
     }
   }
 
@@ -190,9 +190,9 @@ export async function listParts(req: Request, res: Response) {
     const response = await R2.send(command);
 
     return res.status(200).json(response['Parts']);
-  } catch (err) {
-    console.log('Error', err);
-    return res.status(500).json(err);
+  } catch {
+    console.error('Storage failed to list upload parts.');
+    return res.status(500).json({ message: 'Unable to list upload parts.' });
   }
 }
 
@@ -255,9 +255,9 @@ export async function completeMultipartUpload(req: Request, res: Response) {
       '/' +
       response?.Location?.split('/').at(-1);
     return response;
-  } catch (err) {
-    console.log('Error', err);
-    return res.status(500).json(err);
+  } catch {
+    console.error('Storage failed to complete upload.');
+    return res.status(500).json({ message: 'Unable to complete upload.' });
   }
 }
 
@@ -274,9 +274,9 @@ export async function abortMultipartUpload(req: Request, res: Response) {
     const response = await R2.send(command);
 
     return res.status(200).json(response);
-  } catch (err) {
-    console.log('Error', err);
-    return res.status(500).json(err);
+  } catch {
+    console.error('Storage failed to abort upload.');
+    return res.status(500).json({ message: 'Unable to abort upload.' });
   }
 }
 
